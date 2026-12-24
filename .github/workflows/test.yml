@@ -31,7 +31,7 @@ jobs:
           go-version-file: go.mod
       - name: Install Blood
         run: |
-          curl -fsSLO "https://github.com/anomalyco/blood/raw/v$BLOOD_VERSION/tools/install/install.sh"
+          curl -fsSLO --retry 5 "https://github.com/anomalyco/blood/raw/v$BLOOD_VERSION/tools/install/install.sh"
           sh install.sh --version "$BLOOD_VERSION"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - run: blood pkg fetch && blood check
