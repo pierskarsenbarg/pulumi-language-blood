@@ -34,6 +34,6 @@ jobs:
           curl -fsSLO "https://github.com/anomalyco/blood/raw/v$BLOOD_VERSION/tools/install/install.sh"
           sh install.sh --version "$BLOOD_VERSION"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - run: blood check
+      - run: blood pkg fetch && blood check
         working-directory: sdk
       - run: go test ./tests -timeout 80m

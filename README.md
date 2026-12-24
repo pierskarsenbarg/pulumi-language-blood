@@ -110,7 +110,7 @@ scope {
 | `tests` | Pulumi's conformance tests for languages |
 
 ```sh
-(cd sdk && blood check)             # check the pulumi package
+(cd sdk && blood pkg fetch && blood check)   # check the pulumi package
 go test ./internal/...              # quick tests of the generators
 go test ./tests -timeout 80m        # every conformance test, about 20 minutes on 4 cores
 go test ./tests -run 'TestConformance/l1-'
