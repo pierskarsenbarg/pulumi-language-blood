@@ -7,9 +7,9 @@ pub struct AnalyzerStackConfigureRequestDecoder {}
 impl grpc.Decoder<AnalyzerStackConfigureRequest> for AnalyzerStackConfigureRequestDecoder {
     fn decode_message(_d: AnalyzerStackConfigureRequestDecoder, data: [u8], max_bytes: u64) -> AnalyzerStackConfigureRequest fails { grpc.Status } {
         try {
-            AnalyzerStackConfigureRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerStackConfigureRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -19,9 +19,9 @@ pub struct AnalyzerStackConfigureResponseDecoder {}
 impl grpc.Decoder<AnalyzerStackConfigureResponse> for AnalyzerStackConfigureResponseDecoder {
     fn decode_message(_d: AnalyzerStackConfigureResponseDecoder, data: [u8], max_bytes: u64) -> AnalyzerStackConfigureResponse fails { grpc.Status } {
         try {
-            AnalyzerStackConfigureResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerStackConfigureResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -31,9 +31,9 @@ pub struct AnalyzerHandshakeRequestDecoder {}
 impl grpc.Decoder<AnalyzerHandshakeRequest> for AnalyzerHandshakeRequestDecoder {
     fn decode_message(_d: AnalyzerHandshakeRequestDecoder, data: [u8], max_bytes: u64) -> AnalyzerHandshakeRequest fails { grpc.Status } {
         try {
-            AnalyzerHandshakeRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerHandshakeRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -43,9 +43,9 @@ pub struct AnalyzerHandshakeResponseDecoder {}
 impl grpc.Decoder<AnalyzerHandshakeResponse> for AnalyzerHandshakeResponseDecoder {
     fn decode_message(_d: AnalyzerHandshakeResponseDecoder, data: [u8], max_bytes: u64) -> AnalyzerHandshakeResponse fails { grpc.Status } {
         try {
-            AnalyzerHandshakeResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerHandshakeResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -55,9 +55,9 @@ pub struct AnalyzeRequestDecoder {}
 impl grpc.Decoder<AnalyzeRequest> for AnalyzeRequestDecoder {
     fn decode_message(_d: AnalyzeRequestDecoder, data: [u8], max_bytes: u64) -> AnalyzeRequest fails { grpc.Status } {
         try {
-            AnalyzeRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzeRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -67,9 +67,9 @@ pub struct AnalyzerResourceDecoder {}
 impl grpc.Decoder<AnalyzerResource> for AnalyzerResourceDecoder {
     fn decode_message(_d: AnalyzerResourceDecoder, data: [u8], max_bytes: u64) -> AnalyzerResource fails { grpc.Status } {
         try {
-            AnalyzerResource.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerResource.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -79,9 +79,9 @@ pub struct AnalyzerResourceOptionsDecoder {}
 impl grpc.Decoder<AnalyzerResourceOptions> for AnalyzerResourceOptionsDecoder {
     fn decode_message(_d: AnalyzerResourceOptionsDecoder, data: [u8], max_bytes: u64) -> AnalyzerResourceOptions fails { grpc.Status } {
         try {
-            AnalyzerResourceOptions.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerResourceOptions.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -91,9 +91,9 @@ pub struct AnalyzerResourceOptions_CustomTimeoutsDecoder {}
 impl grpc.Decoder<AnalyzerResourceOptions_CustomTimeouts> for AnalyzerResourceOptions_CustomTimeoutsDecoder {
     fn decode_message(_d: AnalyzerResourceOptions_CustomTimeoutsDecoder, data: [u8], max_bytes: u64) -> AnalyzerResourceOptions_CustomTimeouts fails { grpc.Status } {
         try {
-            AnalyzerResourceOptions_CustomTimeouts.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerResourceOptions_CustomTimeouts.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -103,9 +103,9 @@ pub struct AnalyzerProviderResourceDecoder {}
 impl grpc.Decoder<AnalyzerProviderResource> for AnalyzerProviderResourceDecoder {
     fn decode_message(_d: AnalyzerProviderResourceDecoder, data: [u8], max_bytes: u64) -> AnalyzerProviderResource fails { grpc.Status } {
         try {
-            AnalyzerProviderResource.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerProviderResource.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -115,9 +115,9 @@ pub struct AnalyzerPropertyDependenciesDecoder {}
 impl grpc.Decoder<AnalyzerPropertyDependencies> for AnalyzerPropertyDependenciesDecoder {
     fn decode_message(_d: AnalyzerPropertyDependenciesDecoder, data: [u8], max_bytes: u64) -> AnalyzerPropertyDependencies fails { grpc.Status } {
         try {
-            AnalyzerPropertyDependencies.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerPropertyDependencies.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -127,9 +127,9 @@ pub struct AnalyzeStackRequestDecoder {}
 impl grpc.Decoder<AnalyzeStackRequest> for AnalyzeStackRequestDecoder {
     fn decode_message(_d: AnalyzeStackRequestDecoder, data: [u8], max_bytes: u64) -> AnalyzeStackRequest fails { grpc.Status } {
         try {
-            AnalyzeStackRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzeStackRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -139,9 +139,9 @@ pub struct AnalyzeResponseDecoder {}
 impl grpc.Decoder<AnalyzeResponse> for AnalyzeResponseDecoder {
     fn decode_message(_d: AnalyzeResponseDecoder, data: [u8], max_bytes: u64) -> AnalyzeResponse fails { grpc.Status } {
         try {
-            AnalyzeResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzeResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -151,9 +151,9 @@ pub struct AnalyzeDiagnosticDecoder {}
 impl grpc.Decoder<AnalyzeDiagnostic> for AnalyzeDiagnosticDecoder {
     fn decode_message(_d: AnalyzeDiagnosticDecoder, data: [u8], max_bytes: u64) -> AnalyzeDiagnostic fails { grpc.Status } {
         try {
-            AnalyzeDiagnostic.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzeDiagnostic.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -163,9 +163,9 @@ pub struct RemediationDecoder {}
 impl grpc.Decoder<Remediation> for RemediationDecoder {
     fn decode_message(_d: RemediationDecoder, data: [u8], max_bytes: u64) -> Remediation fails { grpc.Status } {
         try {
-            Remediation.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            Remediation.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -175,9 +175,9 @@ pub struct RemediateResponseDecoder {}
 impl grpc.Decoder<RemediateResponse> for RemediateResponseDecoder {
     fn decode_message(_d: RemediateResponseDecoder, data: [u8], max_bytes: u64) -> RemediateResponse fails { grpc.Status } {
         try {
-            RemediateResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            RemediateResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -187,9 +187,9 @@ pub struct AnalyzerInfoDecoder {}
 impl grpc.Decoder<AnalyzerInfo> for AnalyzerInfoDecoder {
     fn decode_message(_d: AnalyzerInfoDecoder, data: [u8], max_bytes: u64) -> AnalyzerInfo fails { grpc.Status } {
         try {
-            AnalyzerInfo.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            AnalyzerInfo.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -199,9 +199,9 @@ pub struct PolicyInfoDecoder {}
 impl grpc.Decoder<PolicyInfo> for PolicyInfoDecoder {
     fn decode_message(_d: PolicyInfoDecoder, data: [u8], max_bytes: u64) -> PolicyInfo fails { grpc.Status } {
         try {
-            PolicyInfo.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            PolicyInfo.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -211,9 +211,9 @@ pub struct PolicyConfigSchemaDecoder {}
 impl grpc.Decoder<PolicyConfigSchema> for PolicyConfigSchemaDecoder {
     fn decode_message(_d: PolicyConfigSchemaDecoder, data: [u8], max_bytes: u64) -> PolicyConfigSchema fails { grpc.Status } {
         try {
-            PolicyConfigSchema.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            PolicyConfigSchema.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -223,9 +223,9 @@ pub struct PolicyConfigDecoder {}
 impl grpc.Decoder<PolicyConfig> for PolicyConfigDecoder {
     fn decode_message(_d: PolicyConfigDecoder, data: [u8], max_bytes: u64) -> PolicyConfig fails { grpc.Status } {
         try {
-            PolicyConfig.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            PolicyConfig.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -235,9 +235,9 @@ pub struct ConfigureAnalyzerRequestDecoder {}
 impl grpc.Decoder<ConfigureAnalyzerRequest> for ConfigureAnalyzerRequestDecoder {
     fn decode_message(_d: ConfigureAnalyzerRequestDecoder, data: [u8], max_bytes: u64) -> ConfigureAnalyzerRequest fails { grpc.Status } {
         try {
-            ConfigureAnalyzerRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            ConfigureAnalyzerRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -247,9 +247,9 @@ pub struct PolicyComplianceFrameworkDecoder {}
 impl grpc.Decoder<PolicyComplianceFramework> for PolicyComplianceFrameworkDecoder {
     fn decode_message(_d: PolicyComplianceFrameworkDecoder, data: [u8], max_bytes: u64) -> PolicyComplianceFramework fails { grpc.Status } {
         try {
-            PolicyComplianceFramework.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            PolicyComplianceFramework.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -259,9 +259,9 @@ pub struct PolicyNotApplicableDecoder {}
 impl grpc.Decoder<PolicyNotApplicable> for PolicyNotApplicableDecoder {
     fn decode_message(_d: PolicyNotApplicableDecoder, data: [u8], max_bytes: u64) -> PolicyNotApplicable fails { grpc.Status } {
         try {
-            PolicyNotApplicable.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            PolicyNotApplicable.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -271,9 +271,9 @@ pub struct EmptyDecoder {}
 impl grpc.Decoder<pulumi.pb.Empty> for EmptyDecoder {
     fn decode_message(_d: EmptyDecoder, data: [u8], max_bytes: u64) -> pulumi.pb.Empty fails { grpc.Status } {
         try {
-            pulumi.pb.Empty.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            pulumi.pb.Empty.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }

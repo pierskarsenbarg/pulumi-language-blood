@@ -138,7 +138,8 @@ func GenerateProject(dir string, project workspace.Project, program *pcl.Program
 	files["package.blood"] = []byte(appManifest(deps))
 	files["workspace.blood"] = []byte(workspaceFile)
 	files[SDKsFile] = append(list, '\n')
-	files[".gitignore"] = []byte("/.blood/\n/bin/\n/sdks/\n")
+	// `pulumi install` copies these two kinds of SDK in. Those that `pulumi package add` generates are for committing.
+	files[".gitignore"] = []byte("/.blood/\n/bin/\n/sdks/pulumi/\n/sdks/pulumi_*/\n")
 	for name, data := range files {
 		if err := write(filepath.Join(at, name), data); err != nil {
 			return err

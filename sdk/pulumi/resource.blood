@@ -9,7 +9,7 @@ pub struct Resource {
     r#type: str = "",
     name: str = "",
     custom: bool = true,
-    /// The version of the package it came from.
+    /// The version it was asked for with [[ResourceOptions]], if any.
     version: str = "",
     /// Providers its children use, by package.
     providers: Vec<(str, str)> = [],
@@ -27,7 +27,7 @@ pub struct Resource {
 pub fn Resource.output(r: Resource) -> Output<Any> {
     if r.failed { return Output { raw: .Failed } }
     let id: Value = if r.custom { r.id.raw.strip() } else { Value.Null }
-    Output { raw: Value.wrap(Value.Ref { urn: r.urn.clone(), id: Box.new(move id), version: r.version.clone(), state: r.state.clone() }, false, [r.urn.clone()]) }
+    Output { raw: Value.Ref { urn: r.urn.clone(), id: Box.new(move id), version: r.version.clone(), state: r.state.clone() } }
 }
 
 /// How a provider is referred to when it's used: `urn::id`.
@@ -67,6 +67,7 @@ pub struct ResourceOptions {
     replace_with: Vec<Output<Any>> = [],
     replacement_trigger: Option<Output<Any>> = .None,
     env_var_mappings: Vec<(str, str)> = [],
+    hooks: Vec<(HookPoint, Vec<Hook>)> = [],
 }
 
 /// Which plugin provides a type. Generated SDKs fill this in.
@@ -172,9 +173,10 @@ pub fn stack_urn() -> str needs { Engine } fails { Error } {
 priv fn ref_urn(o: Output<Any>) -> str { match o.raw.bare() { .Ref { urn, .. } => urn, .Text(s) => s, _ => "" } }
 
 /// The resource's outputs, each depending on the resource.
-priv fn state_of(object: Option<pulumi.pb.Struct>, urn: str) -> Vec<Entry> {
+priv fn state_of(object: Option<pulumi.pb.Struct>, urn: str, skipped: bool) -> Vec<Entry> needs { Engine } fails { Error } {
+    let settled = !skipped && !dry_run()
     let out: Vec<Entry> = []
-    if object is .Some(s) { for e in entries_from_pb(s) { out.push(Entry { key: e.key.clone(), value: Value.wrap(e.value.clone(), false, [urn.clone()]) }) } }
+    if object is .Some(s) { for e in hydrate_entries(entries_from_pb(s))? { out.push(Entry { key: e.key.clone(), value: Value.wrap(if settled { e.value.settle() } else { e.value.clone() }, false, [urn.clone()]) }) } }
     out
 }
 
@@ -233,7 +235,7 @@ pub fn register(move r: Registration) -> Resource needs { Engine } fails { Error
         r#type: r.r#type.clone(), name: r.name.clone(), parent: parent.urn.clone(), custom: r.custom, remote: r.remote,
         object: .Some(pulumi.pb.Struct { fields: entries_to_pb(r.inputs, r.remote) }),
         uses_output_values: r.remote,
-        protect, dependencies: deps, provider: provider.clone(), propertyDependencies: move prop_deps, providers: move provider_entries,
+        protect, dependencies: deps, provider: provider.clone(), propertyDependencies: if r.remote { [] } else { move prop_deps }, providers: move provider_entries,
         deleteBeforeReplace: o.delete_before_replace ?? false, deleteBeforeReplaceDefined: o.delete_before_replace is .Some(_),
         version, ignoreChanges: o.ignore_changes.clone(), hideDiffs: o.hide_diffs.clone(),
         additionalSecretOutputs: o.additional_secret_outputs.clone(), importId: o.import_id.clone(),
@@ -241,7 +243,7 @@ pub fn register(move r: Registration) -> Resource needs { Engine } fails { Error
         pluginDownloadURL: if reference.is_empty() { or_text(o.plugin_download_url, r.package.download_url) } else { o.plugin_download_url.clone() },
         retainOnDelete: o.retain_on_delete, aliases: move aliases,
         deletedWith: match o.deleted_with { .Some(d) => ref_urn(d), .None => "" },
-        replace_with: move replace_with, replacement_trigger: move trigger, envVarMappings: move env,
+        replace_with: move replace_with, replacement_trigger: move trigger, envVarMappings: move env, hooks: hook_binding(o.hooks),
         packageRef: reference,
         acceptSecrets: true, acceptResources: true, supportsPartialValues: true, supportsResultReporting: true, aliasSpecs: true,
     })?
@@ -251,8 +253,8 @@ pub fn register(move r: Registration) -> Resource needs { Engine } fails { Error
     let id: Value = if bad { Value.Failed } else if res.id.is_empty() || res.id == UNKNOWN_SENTINEL { Value.Unknown } else { Value.Text(res.id.clone()) }
     Resource {
         urn: res.urn.clone(), id: Output { raw: Value.wrap(move id, false, [res.urn.clone()]) },
-        r#type: r.r#type.clone(), name: r.name.clone(), custom: r.custom, version: r.package.version.clone(),
-        providers: move providers, provider, protect, state: state_of(res.object, res.urn), failed: bad, skipped: res.unknown_,
+        r#type: r.r#type.clone(), name: r.name.clone(), custom: r.custom, version: o.version.clone(),
+        providers: move providers, provider, protect, state: state_of(res.object, res.urn, res.unknown_)?, failed: bad, skipped: res.unknown_,
     }
 }
 
@@ -307,6 +309,6 @@ pub fn read(move r: Registration, id: Output<str>) -> Resource needs { Engine } 
     let real_id: Value = if bad { Value.Failed } else if !res.id.is_empty() { Value.Text(res.id.clone()) } else if dry_run() || res.unknown_ { Value.Unknown } else { Value.Text(id_text) }
     Resource {
         urn: res.urn.clone(), id: Output { raw: Value.wrap(move real_id, false, [res.urn.clone()]) }, r#type: r.r#type.clone(), name: r.name.clone(),
-        version: r.package.version.clone(), provider, state: state_of(res.properties, res.urn), failed: bad, skipped: res.unknown_,
+        version: o.version.clone(), provider, state: state_of(res.properties, res.urn, res.unknown_)?, failed: bad, skipped: res.unknown_,
     }
 }

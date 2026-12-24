@@ -73,7 +73,7 @@ pub fn reference<T>(r: Resource, move outputs: Vec<(str, Output<Any>)>) -> Outpu
     for x in move outputs { let (key, o) = move x
         state.push(Entry { key, value: o.raw.clone() }) }
     let id: Value = if r.custom { r.id.raw.strip() } else { Value.Null }
-    Output { raw: Value.wrap(Value.Ref { urn: r.urn.clone(), id: Box.new(move id), version: r.version.clone(), state: move state }, false, [r.urn.clone()]) }
+    Output { raw: Value.Ref { urn: r.urn.clone(), id: Box.new(move id), version: r.version.clone(), state: move state } }
 }
 
 // ---- conversions ----

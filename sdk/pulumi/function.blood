@@ -56,7 +56,7 @@ pub fn invoke(token: str, inputs: Vec<Entry>, package: Package, options: InvokeO
         accept_output_values: per_value,
     })?
     if !r.failures.is_empty() { fail Error.Program { message: "invoke of $token failed: ${failures_text(r.failures)}" } }
-    let es: Vec<Entry> = if r.r#return is .Some(s) { entries_from_pb(s) } else { [] }
+    let es: Vec<Entry> = if r.r#return is .Some(s) { hydrate_entries(entries_from_pb(s))? } else { [] }
     if r.r#unknown_ { return Output { raw: Value.wrap(Value.Unknown, secret, all) } }
     let v = Value.Object(move es)
     if per_value { return Output { raw: Value.wrap(move v, false, explicit) } }
@@ -67,33 +67,34 @@ pub fn invoke(token: str, inputs: Vec<Entry>, package: Package, options: InvokeO
 /// Calls a method on a resource.
 pub fn call(token: str, self_: Resource, inputs: Vec<Entry>, package: Package) -> Output<Any> needs { Engine } fails { Error } {
     if self_.failed { return Output { raw: .Failed } }
-    let fields: Vec<Entry> = [Entry { key: "__self__", value: self_.output().raw }]
-    for e in inputs { fields.push(e.clone()) }
-    let deps: Vec<pulumi.rpc.ResourceCallRequest_ArgDependenciesEntry> = []
-    let all: Vec<str> = [self_.urn.clone()]
-    for e in fields { let urns: Vec<str> = []
-        if e.value.has_failed() { return Output { raw: .Failed } }
-        e.value.collect_deps(mut urns)
-        for u in urns { if !all.contains(u) { all.push(u.clone()) } }
-        deps.push(pulumi.rpc.ResourceCallRequest_ArgDependenciesEntry { key: e.key.clone(), value: .Some(pulumi.rpc.ResourceCallRequest_ArgumentDependencies { urns: move urns }) }) }
     let own = !self_.provider_package().is_empty()
+    let receiver = self_.output().raw.strip()
+    // The engine finds a provider by its ID, so it needs to be told that the ID is unknown.
+    if own && self_.id.raw.has_unknown() { receiver = Value.Ref { urn: self_.urn.clone(), id: Box.new(Value.Text(UNKNOWN_SENTINEL.clone())), version: "", state: [] } }
+    let fields: Vec<Entry> = [Entry { key: "__self__", value: receiver }]
+    for e in inputs { fields.push(e.clone()) }
+    let all: Vec<str> = [self_.urn.clone()]
+    for e in fields {
+        if e.value.has_failed() { return Output { raw: .Failed } }
+        e.value.collect_deps(mut all)
+    }
     let provider = if own { self_.provider_ref() } else { self_.provider.clone() }
     let reference = package_ref(package)?
     let per_value = Engine.has_feature("CallOutputValues")?
     let r = Engine.call(pulumi.rpc.ResourceCallRequest {
-        tok: token.clone(), args: .Some(pulumi.pb.Struct { fields: entries_to_pb(fields, true) }), argDependencies: move deps, provider,
+        tok: token.clone(), args: .Some(pulumi.pb.Struct { fields: entries_to_pb(fields, true) }), provider,
         version: if reference.is_empty() { package.version.clone() } else { "" }, pluginDownloadURL: package.download_url.clone(), packageRef: reference,
         accept_output_values: per_value,
     })?
     if !r.failures.is_empty() { fail Error.Program { message: "call of $token failed: ${failures_text(r.failures)}" } }
-    let es: Vec<Entry> = if r.r#return is .Some(s) { entries_from_pb(s) } else { [] }
+    let es: Vec<Entry> = if r.r#return is .Some(s) { hydrate_entries(entries_from_pb(s))? } else { [] }
     let out: Vec<Entry> = []
     for e in es {
         let urns: Vec<str> = []
-        for d in r.returnDependencies { if d.key == e.key { if d.value is .Some(v) { for u in v.urns { urns.push(u.clone()) } } } }
+        if !per_value { for d in r.returnDependencies { if d.key == e.key { if d.value is .Some(v) { for u in v.urns { urns.push(u.clone()) } } } } }
         out.push(Entry { key: e.key.clone(), value: Value.wrap(e.value.clone(), false, urns) })
     }
-    Output { raw: Value.wrap(Value.Object(move out), false, if per_value { [] } else { all }) }
+    Output { raw: Value.wrap(Value.Object(move out), false, if per_value { [self_.urn.clone()] } else { all }) }
 }
 
 /// Whether a resource with this ID exists.
@@ -108,4 +109,37 @@ pub fn resource_exists(token: str, id: Output<Any>, inputs: Vec<Entry>, package:
         version: package.version.clone(), pluginDownloadURL: package.download_url.clone(), packageRef: package_ref(package)?,
     })?
     Output { raw: Value.wrap(if r.r#unknown_ { Value.Unknown } else { Value.Bool(r.exists) }, false, deps) }
+}
+
+priv fn hydrate_entries(es: Vec<Entry>) -> Vec<Entry> needs { Engine } fails { Error } {
+    let out: Vec<Entry> = []
+    for e in es { out.push(Entry { key: e.key.clone(), value: hydrate(e.value)? }) }
+    out
+}
+
+/// Gives every resource reference in `v` the outputs of the resource it refers to.
+priv fn hydrate(v: Value) -> Value needs { Engine } fails { Error } {
+    match v {
+        .List(xs) => { let out: Vec<Value> = []
+            for x in xs { out.push(hydrate(x)?) }
+            Value.List(move out) },
+        .Object(es) => Value.Object(hydrate_entries(es)?),
+        .Wrapped { secret, deps, inner } => Value.Wrapped { secret, deps: deps.clone(), inner: Box.new(hydrate(inner.view())?) },
+        .Ref { urn, id, version, .. } => {
+            let state = resource_state(urn)?
+            Value.Ref { urn: urn.clone(), id: Box.new(id.get()), version: version.clone(), state: move state }
+        },
+        _ => v.clone(),
+    }
+}
+
+/// The outputs of a resource in this deployment. References inside them aren't followed.
+priv fn resource_state(urn: str) -> Vec<Entry> needs { Engine } fails { Error } {
+    let r = Engine.invoke(pulumi.rpc.ResourceInvokeRequest {
+        tok: "pulumi:pulumi:getResource", args: .Some(pulumi.pb.Struct { fields: entries_to_pb([entry("urn", .Text(urn.clone()))], false) }), acceptResources: true,
+    })?
+    if r.r#return is .Some(s) { for e in entries_from_pb(s) { if e.key == "state" { if e.value.bare() is .Object(es) {
+        return es.map { x => Entry { key: x.key.clone(), value: Value.wrap(x.value.clone(), false, [urn.clone()]) } }
+    } } } }
+    []
 }

@@ -2,6 +2,8 @@
 package codegen
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"unicode"
@@ -22,7 +24,7 @@ var keywords = set(
 
 var preludeTypes = set(
 	"Option", "Result", "Some", "None", "Ok", "Err", "Vec", "Map", "Set", "Box", "Self", "Show", "Eq", "Ord", "Hash",
-	"Copy", "Clone", "Ordering", "Default", "Iterator", "Shared", "Any", "Fn", "Portable", "Shareable", "Drop", "Linear",
+	"Copy", "Clone", "Ordering", "Default", "Iterator", "Shared", "Any", "Fn", "Portable", "Shareable", "Drop", "Linear", "String", "Bool", "Int", "Float", "Void",
 )
 
 func set(xs ...string) map[string]bool {
@@ -105,10 +107,22 @@ func pascal(s string) string {
 	return out
 }
 
+// shorten keeps a name well inside the 128 bytes that Blood allows. A hash of the whole name keeps it distinct, and the
+// same in every version of a package.
+func shorten(name string) string {
+	const limit = 120
+	if len(name) <= limit {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	return strings.ToValidUTF8(name[:limit-8], "") + hex.EncodeToString(sum[:4])
+}
+
 // scope hands out names that aren't taken yet.
 type scope map[string]bool
 
 func (s scope) take(name, suffix string) string {
+	name = shorten(name)
 	if s[name] {
 		name += suffix
 	}
@@ -230,7 +244,7 @@ func newNames(pkg *schema.Package) *names {
 		resource(pkg.Provider, n.root, "Provider")
 	}
 	for _, r := range pkg.Resources {
-		if !r.IsOverlay {
+		if !r.IsOverlay && !r.IsProvider {
 			resource(r, module(r.Token), pascal(tokenName(r.Token)))
 		}
 	}

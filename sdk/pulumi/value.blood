@@ -114,6 +114,22 @@ pub fn Value.collect_deps(v: Value, mut out: Vec<str>) {
     }
 }
 
+/// `v` with anything unknown marked as failed. Once the engine has really created something, a value it still
+/// doesn't know came from something that failed.
+pub fn Value.settle(v: Value) -> Value {
+    match v {
+        .Unknown => Value.Failed,
+        .List(xs) => { let out: Vec<Value> = []
+            for x in xs { out.push(Value.settle(x)) }
+            Value.List(move out) },
+        .Object(es) => { let out: Vec<Entry> = []
+            for e in es { out.push(Entry { key: e.key.clone(), value: Value.settle(e.value) }) }
+            Value.Object(move out) },
+        .Wrapped { secret, deps, inner } => Value.Wrapped { secret, deps: deps.clone(), inner: Box.new(Value.settle(inner.view())) },
+        _ => v.clone(),
+    }
+}
+
 /// `v` with every wrapper removed.
 pub fn Value.strip(v: Value) -> Value {
     match v {
@@ -260,7 +276,7 @@ priv fn object_from_pb(move es: Vec<Entry>) -> Value {
 // ---- text ----
 
 /// How `n` reads in a string: `3`, not `3.0`.
-pub fn number_text(n: f64) -> str { std.json.encode(n) }
+pub fn number_text(n: f64) -> str { if n == n.to_i64().to_f64() && n.abs() < 1.0e15 { "${n.to_i64()}" } else { std.json.encode(n) } }
 
 priv fn put_json(v: Value, mut out: std.bytes.Bytes) {
     match v {

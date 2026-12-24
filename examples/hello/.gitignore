@@ -1,0 +1,5 @@
+/.blood/
+/bin/
+/sdks/pulumi/
+/sdks/pulumi_*/
+/Pulumi.*.yaml

@@ -7,9 +7,9 @@ pub struct GetMappingRequestDecoder {}
 impl grpc.Decoder<GetMappingRequest> for GetMappingRequestDecoder {
     fn decode_message(_d: GetMappingRequestDecoder, data: [u8], max_bytes: u64) -> GetMappingRequest fails { grpc.Status } {
         try {
-            GetMappingRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            GetMappingRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -19,9 +19,9 @@ pub struct MapperParameterizationHintDecoder {}
 impl grpc.Decoder<MapperParameterizationHint> for MapperParameterizationHintDecoder {
     fn decode_message(_d: MapperParameterizationHintDecoder, data: [u8], max_bytes: u64) -> MapperParameterizationHint fails { grpc.Status } {
         try {
-            MapperParameterizationHint.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            MapperParameterizationHint.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -31,9 +31,9 @@ pub struct GetMappingResponseDecoder {}
 impl grpc.Decoder<GetMappingResponse> for GetMappingResponseDecoder {
     fn decode_message(_d: GetMappingResponseDecoder, data: [u8], max_bytes: u64) -> GetMappingResponse fails { grpc.Status } {
         try {
-            GetMappingResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            GetMappingResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }

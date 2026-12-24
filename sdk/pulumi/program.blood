@@ -18,13 +18,13 @@ pub fn require_pulumi_version<T>(range: Output<T>) needs { Engine } fails { Erro
     if range.raw.bare() is .Text(s) { Engine.require_version(s)? }
 }
 
-/// Finishes the program: sends the stack's outputs, reports `result` and gives `main` its exit status.
-pub fn finish(move result: Result<(), Error>) -> u8 needs { Engine, std.sys.Stdio } {
+/// Sends the stack's outputs, or reports the error.
+priv fn finish(move result: Result<(), Error>) -> u8 needs { Engine, std.sys.Stdio } {
     let done: Result<(), Error> = match move result {
         .Err(e) => .Err(e),
         .Ok(_) => try {
             let urn = stack_urn()?
-            let shown: Vec<Entry> = Engine.exports().filter { e => !e.value.has_failed() }
+            let shown = Engine.exports()
             Engine.register_outputs(pulumi.rpc.RegisterResourceOutputsRequest { urn, outputs: .Some(pulumi.pb.Struct { fields: entries_to_pb(shown, false) }) })?
             Engine.wait_for_shutdown()?
             .Ok(())
@@ -131,10 +131,10 @@ priv fn sha1_text(s: str) -> str { let d = std.crypto.sha1(std.bytes.of_str(s).v
     std.enc.hex_str(d) }
 pub fn sha1<T>(o: Output<T>) -> Output<str> { combine(o, null(), { x, y => Value.Text(sha1_text(plain_text(x))) }).cast() }
 
-priv fn size(v: Value) -> f64 { match v { .List(xs) => xs.len().to_f64(), .Object(es) => es.len().to_f64(), .Text(s) => { let n = 0.0
-    for _ in s.chars() { n += 1.0 }
-    n }, _ => 0.0 } }
-/// The number of elements. Known as soon as the list itself is.
+priv fn size(v: Value) -> f64 {
+    match v { .List(xs) => xs.len().to_f64(), .Object(es) => es.len().to_f64(), .Text(s) => std.text.grapheme_count(s).to_f64(), _ => 0.0 }
+}
+/// The number of elements, or of characters in text. Known as soon as the list itself is.
 pub fn length<T>(o: Output<T>) -> Output<f64> {
     let deps: Vec<str> = o.urns()
     match o.raw.bare() { .Unknown => Output { raw: Value.wrap(Value.Unknown, o.raw.outer_secret(), deps) }, .Failed => Output { raw: .Failed },

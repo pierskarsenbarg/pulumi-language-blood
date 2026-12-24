@@ -689,6 +689,9 @@ func (h *Host) Link(_ context.Context, req *pulumirpc.LinkRequest) (*pulumirpc.L
 		return nil, err
 	}
 	sort.Strings(names)
+	if len(names) == 0 {
+		return &pulumirpc.LinkResponse{}, nil
+	}
 	return &pulumirpc.LinkResponse{
 		ImportInstructions: "Blood has no imports. Use the SDK by its full name, for example `" + strings.Join(names, ".…` or `") + ".…`.",
 	}, nil

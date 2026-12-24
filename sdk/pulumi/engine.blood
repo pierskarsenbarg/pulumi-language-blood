@@ -4,6 +4,12 @@ namespace pulumi
 
 /// Everything a program asks of the engine.
 pub shareable service Engine {
+    /// Where the engine can call the program, and the secret that such a call has to know.
+    fn callbacks() -> (str, str)
+    fn set_callbacks(target: str, secret: str)
+    fn register_hook(req: pulumi.rpc.RegisterResourceHookRequest) fails { Error }
+    fn register_error_hook(req: pulumi.rpc.RegisterErrorHookRequest) fails { Error }
+
     fn setting(name: str) -> str;
     fn config_value(key: str) -> Option<(str, bool)>;
     fn read_file(path: str) -> Vec<u8> fails { Error };
@@ -34,6 +40,7 @@ pub shareable service Engine {
 pub struct Tracked { urn: str, parent: str = "", custom: bool = true, remote: bool = false, pending: bool = false, failed: bool = false }
 
 priv struct State {
+    callback_target: str = "", callback_secret: str = "",
     stack: Option<str> = .None,
     exports: Vec<Entry> = [],
     nodes: Vec<Tracked> = [],
@@ -169,6 +176,15 @@ pub layer Live(vars: Vec<(str, str)>): Engine needs { std.sys.Net, std.sys.Poll,
     }
     fn register_outputs(req: pulumi.rpc.RegisterResourceOutputsRequest) fails { Error } {
         let _ = monitor(target, { mut c => try { .Ok(c.register_resource_outputs_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn callbacks() -> (str, str) { state.with { mut s => (s.callback_target.clone(), s.callback_secret.clone()) } }
+    fn set_callbacks(target: str, secret: str) { state.with { mut s => { s.callback_target = target.clone()
+        s.callback_secret = secret.clone() } } }
+    fn register_hook(req: pulumi.rpc.RegisterResourceHookRequest) fails { Error } {
+        let _ = monitor(target, { mut c => try { .Ok(c.register_resource_hook_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn register_error_hook(req: pulumi.rpc.RegisterErrorHookRequest) fails { Error } {
+        let _ = monitor(target, { mut c => try { .Ok(c.register_error_hook_with(req, options(token)?)?) } catch { e => .Err(e) } })?
     }
     fn wait_for_shutdown() fails { Error } {
         let _ = monitor(target, { mut c => try { .Ok(c.signal_and_wait_for_shutdown_with(pulumi.pb.Empty {}, options(token)?)?) } catch { e => .Err(e) } })?

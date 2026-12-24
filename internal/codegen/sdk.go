@@ -67,7 +67,7 @@ pub fn package() -> pulumi.Package {
 		}
 	}
 	for _, r := range pkg.Resources {
-		if !r.IsOverlay {
+		if !r.IsOverlay && !r.IsProvider {
 			if err := g.resource(r); err != nil {
 				return nil, err
 			}
@@ -174,17 +174,72 @@ func doc(b *strings.Builder, indent, comment, deprecated string) {
 	}
 }
 
+func (g *sdkGen) doc(b *strings.Builder, indent, comment, deprecated string) {
+	if strings.Contains(comment, "{{%") {
+		comment, _ = g.names.pkg.InterpretPulumiRefsWithDiagnostics(comment, g.docReference)
+	}
+	doc(b, indent, comment, deprecated)
+}
+
+// docReference gives the Blood name of something a description mentions.
+func (g *sdkGen) docReference(ref schema.DocRef) (string, bool) {
+	link := func(ns, name string, fields map[string]string) (string, bool) {
+		if ref.Property != "" {
+			f, ok := fields[ref.Property]
+			return "[[" + ns + "." + name + "]]'s `" + f + "`", ok
+		}
+		return "[[" + ns + "." + name + "]]", true
+	}
+	if rt, ok := ref.Type.(*schema.ResourceType); ok {
+		rn := g.names.resources[rt.Token]
+		switch {
+		case rn == nil:
+			return "", false
+		case ref.Kind == schema.DocRefKindResourceInputProperty || ref.Kind == schema.DocRefKindProviderInputProperty:
+			return link(rn.ns, rn.args, rn.inputs)
+		}
+		return link(rn.ns, rn.name, rn.outputs)
+	}
+	if ref.Function != nil {
+		fn := g.names.functions[ref.Function.Token]
+		switch {
+		case fn == nil:
+			return "", false
+		case ref.Kind == schema.DocRefKindFunctionInputProperty:
+			return link(fn.ns, fn.args, fn.inputs)
+		case ref.Kind == schema.DocRefKindFunctionOutputProperty:
+			return link(fn.ns, fn.result, fn.outputs)
+		}
+		return link(fn.ns, fn.name, nil)
+	}
+	if ref.Type != nil {
+		if tn := g.names.types[typeToken(unwrap(ref.Type))]; tn != nil {
+			return link(tn.ns, tn.name, tn.fields)
+		}
+	}
+	if g.names.pkg.Provider != nil {
+		rn := g.names.resources[g.names.pkg.Provider.Token]
+		switch ref.Kind {
+		case schema.DocRefKindProvider, schema.DocRefKindProviderProperty:
+			return link(rn.ns, rn.name, rn.outputs)
+		case schema.DocRefKindProviderInputProperty:
+			return link(rn.ns, rn.args, rn.inputs)
+		}
+	}
+	return "", false
+}
+
 // fields writes a struct whose optional fields can be left out.
 func (g *sdkGen) fields(b *strings.Builder, name, comment string, props []*schema.Property, fields map[string]string) {
 	b.WriteString("\n")
-	doc(b, "", comment, "")
+	g.doc(b, "", comment, "")
 	if len(props) == 0 {
 		fmt.Fprintf(b, "pub struct %s {}\n", name)
 		return
 	}
 	fmt.Fprintf(b, "pub struct %s {\n", name)
 	for _, p := range props {
-		doc(b, "    ", p.Comment, p.DeprecationMessage)
+		g.doc(b, "    ", p.Comment, p.DeprecationMessage)
 		t := g.typeName(p.Type)
 		if givenByCaller(p) {
 			fmt.Fprintf(b, "    %s: pulumi.Output<%s>,\n", fields[p.Name], t)
@@ -241,7 +296,7 @@ func kindOf(t schema.Type) string {
 }
 
 // puts writes the statements that collect arguments, with constants, defaults and secrets applied.
-func (g *sdkGen) puts(b *strings.Builder, from string, props []*schema.Property, fields map[string]string, env bool) {
+func (g *sdkGen) puts(b *strings.Builder, from string, props []*schema.Property, fields map[string]string, top bool) {
 	for _, p := range props {
 		field := from + "." + fields[p.Name]
 		switch {
@@ -249,7 +304,7 @@ func (g *sdkGen) puts(b *strings.Builder, from string, props []*schema.Property,
 			fmt.Fprintf(b, "    pulumi.put(mut es, %s, %s)\n", text(p.Name), constant(p.ConstValue))
 		case p.DefaultValue != nil:
 			value := constant(p.DefaultValue.Value)
-			if env && len(p.DefaultValue.Environment) > 0 {
+			if top && len(p.DefaultValue.Environment) > 0 {
 				value = fmt.Sprintf("pulumi.env_or(%s, %q, %s)", texts(p.DefaultValue.Environment), kindOf(p.Type), value)
 			}
 			fmt.Fprintf(b, "    pulumi.put_or(mut es, %s, %s, %s)\n", text(p.Name), field, value)
@@ -258,7 +313,8 @@ func (g *sdkGen) puts(b *strings.Builder, from string, props []*schema.Property,
 		default:
 			fmt.Fprintf(b, "    pulumi.put(mut es, %s, %s)\n", text(p.Name), field)
 		}
-		if p.Secret {
+		// Only a whole argument is marked: a provider says which nested values are secret.
+		if p.Secret && top {
 			fmt.Fprintf(b, "    pulumi.put_secret(mut es, %s)\n", text(p.Name))
 		}
 	}
@@ -292,7 +348,7 @@ func (g *sdkGen) enum(t *schema.EnumType) {
 	tn := g.names.types[t.Token]
 	b := g.file(tn.ns)
 	b.WriteString("\n")
-	doc(b, "", t.Comment, "")
+	g.doc(b, "", t.Comment, "")
 	fmt.Fprintf(b, "pub struct %s {}\n", tn.name)
 	s := scope{}
 	for _, e := range t.Elements {
@@ -300,7 +356,7 @@ func (g *sdkGen) enum(t *schema.EnumType) {
 		if name == "" {
 			name = fmt.Sprint(e.Value)
 		}
-		doc(b, "", e.Comment, e.DeprecationMessage)
+		g.doc(b, "", e.Comment, e.DeprecationMessage)
 		value := constant(e.Value)
 		if f, ok := e.Value.(float64); ok && t.ElementType == schema.IntType {
 			value = fmt.Sprintf("pulumi.integer(%d)", int64(f))
@@ -324,11 +380,11 @@ func (g *sdkGen) resource(r *schema.Resource) error {
 	g.fields(b, rn.args, fmt.Sprintf("Arguments for [[%s]].", rn.name), inputs, rn.inputs)
 
 	b.WriteString("\n")
-	doc(b, "", r.Comment, r.DeprecationMessage)
+	g.doc(b, "", r.Comment, r.DeprecationMessage)
 	fmt.Fprintf(b, "pub struct %s {\n    /// For options that take a resource, such as `parent`.\n    res: pulumi.Resource,\n", rn.name)
 	b.WriteString("    id: pulumi.Output<str>,\n    urn: pulumi.Output<str>,\n")
 	for _, p := range r.Properties {
-		doc(b, "    ", p.Comment, p.DeprecationMessage)
+		g.doc(b, "    ", p.Comment, p.DeprecationMessage)
 		fmt.Fprintf(b, "    %s: pulumi.Output<%s>,\n", rn.outputs[p.Name], g.typeName(p.Type))
 	}
 	b.WriteString("}\n")
@@ -400,7 +456,7 @@ func (g *sdkGen) resource(r *schema.Resource) error {
 	for _, m := range r.Methods {
 		fn := rn.methods[m.Name]
 		result := g.signature(b, m.Function, fn)
-		doc(b, "", m.Function.Comment, m.Function.DeprecationMessage)
+		g.doc(b, "", m.Function.Comment, m.Function.DeprecationMessage)
 		args := ""
 		if len(functionInputs(m.Function)) > 0 {
 			args = ", args: " + fn.args
@@ -481,7 +537,7 @@ func (g *sdkGen) function(f *schema.Function) {
 	fn := g.names.functions[f.Token]
 	b := g.file(fn.ns)
 	result := g.signature(b, f, fn)
-	doc(b, "", f.Comment, f.DeprecationMessage)
+	g.doc(b, "", f.Comment, f.DeprecationMessage)
 	args := ""
 	if len(functionInputs(f)) > 0 {
 		args = "args: " + fn.args + ", "

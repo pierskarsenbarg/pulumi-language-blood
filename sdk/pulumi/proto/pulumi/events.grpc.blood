@@ -7,9 +7,9 @@ pub struct EventRequestDecoder {}
 impl grpc.Decoder<EventRequest> for EventRequestDecoder {
     fn decode_message(_d: EventRequestDecoder, data: [u8], max_bytes: u64) -> EventRequest fails { grpc.Status } {
         try {
-            EventRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            EventRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }

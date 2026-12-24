@@ -7,9 +7,9 @@ pub struct CallbackDecoder {}
 impl grpc.Decoder<Callback> for CallbackDecoder {
     fn decode_message(_d: CallbackDecoder, data: [u8], max_bytes: u64) -> Callback fails { grpc.Status } {
         try {
-            Callback.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            Callback.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -19,9 +19,9 @@ pub struct CallbackInvokeRequestDecoder {}
 impl grpc.Decoder<CallbackInvokeRequest> for CallbackInvokeRequestDecoder {
     fn decode_message(_d: CallbackInvokeRequestDecoder, data: [u8], max_bytes: u64) -> CallbackInvokeRequest fails { grpc.Status } {
         try {
-            CallbackInvokeRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            CallbackInvokeRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -31,9 +31,9 @@ pub struct CallbackInvokeResponseDecoder {}
 impl grpc.Decoder<CallbackInvokeResponse> for CallbackInvokeResponseDecoder {
     fn decode_message(_d: CallbackInvokeResponseDecoder, data: [u8], max_bytes: u64) -> CallbackInvokeResponse fails { grpc.Status } {
         try {
-            CallbackInvokeResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            CallbackInvokeResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }

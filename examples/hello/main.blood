@@ -1,0 +1,28 @@
+/// Doesn't need a cloud account: its only resource is Pulumi's built-in Stash, which keeps a value in the state.
+namespace app
+
+/// A component groups the resources inside it.
+fn greeting(name: str, who: pulumi.Output<str>) -> pulumi.Output<str>
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let group = pulumi.component("app:index:Greeting", name, [], .{})?
+    let text = who.map({ (w: str) -> str => "Hello, $w!" })
+    let kept = pulumi.Stash.new(name, .{ input: text.any() }, .{ parent: .Some(group.clone()) })?
+    group.finish([])?
+    kept.output.cast()
+}
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let who: pulumi.Output<str> = pulumi.config("name", "string")?.cast()
+    for i in 1..=2 {
+        pulumi.export("greeting$i", greeting("greeting-$i", who)?)
+    }
+    pulumi.export("stack", pulumi.text(pulumi.stack()))
+    pulumi.export("token", pulumi.text("not for the logs").secret())
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

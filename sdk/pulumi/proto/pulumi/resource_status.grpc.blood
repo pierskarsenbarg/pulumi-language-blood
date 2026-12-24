@@ -7,9 +7,9 @@ pub struct PublishViewStepsRequestDecoder {}
 impl grpc.Decoder<PublishViewStepsRequest> for PublishViewStepsRequestDecoder {
     fn decode_message(_d: PublishViewStepsRequestDecoder, data: [u8], max_bytes: u64) -> PublishViewStepsRequest fails { grpc.Status } {
         try {
-            PublishViewStepsRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            PublishViewStepsRequest.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -19,9 +19,9 @@ pub struct PublishViewStepsResponseDecoder {}
 impl grpc.Decoder<PublishViewStepsResponse> for PublishViewStepsResponseDecoder {
     fn decode_message(_d: PublishViewStepsResponseDecoder, data: [u8], max_bytes: u64) -> PublishViewStepsResponse fails { grpc.Status } {
         try {
-            PublishViewStepsResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            PublishViewStepsResponse.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -31,9 +31,9 @@ pub struct ViewStepDecoder {}
 impl grpc.Decoder<ViewStep> for ViewStepDecoder {
     fn decode_message(_d: ViewStepDecoder, data: [u8], max_bytes: u64) -> ViewStep fails { grpc.Status } {
         try {
-            ViewStep.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            ViewStep.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }
@@ -43,9 +43,9 @@ pub struct ViewStepStateDecoder {}
 impl grpc.Decoder<ViewStepState> for ViewStepStateDecoder {
     fn decode_message(_d: ViewStepStateDecoder, data: [u8], max_bytes: u64) -> ViewStepState fails { grpc.Status } {
         try {
-            ViewStepState.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes })?
+            ViewStepState.decode(data, proto.Options { max_message_bytes: max_bytes, max_unknown_bytes: max_bytes, max_fields: max_bytes, max_depth: 1_000 })?
         } catch {
-            proto.Error { .. } => fail grpc.Status.internal("invalid response message"),
+            proto.Error { at, fault } => fail grpc.Status.internal("invalid response message at byte $at: ${std.text.show(fault)}"),
         }
     }
 }

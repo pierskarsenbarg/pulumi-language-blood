@@ -79,12 +79,17 @@ func GenerateProgram(program *pcl.Program) (map[string][]byte, hcl.Diagnostics, 
 		registry: newRegistry(), program: program, diags: &diags, files: map[string][]byte{},
 		components: map[string]*componentInfo{},
 	}
-	snapshots, err := program.CollectNestedPackageSnapshots()
-	if err != nil {
-		return nil, nil, err
+	// Names depend on everything in a package, so partly loaded ones won't do.
+	refs := program.PackageReferences()
+	for _, c := range program.CollectComponents() {
+		if c.Program != nil {
+			refs = append(refs, c.Program.PackageReferences()...)
+		}
 	}
-	for _, pkg := range snapshots {
-		g.add(pkg)
+	for _, ref := range refs {
+		if _, err := g.reference(ref); err != nil {
+			return nil, nil, err
+		}
 	}
 	names := scope{}
 	for _, c := range program.CollectComponents() {
@@ -145,7 +150,7 @@ func (g *programGen) problem(node hclsyntax.Node, format string, args ...any) {
 }
 
 func (g *programGen) generate() {
-	g.taken = scope{"args": true, "name": true, "options": true, "out": true}
+	g.taken = scope{"args": true, "name": true, "options": true, "out": true, "component": true, "inputs": true}
 	g.vars = map[any]variable{}
 	g.indent = 1
 	nodes := pcl.Linearize(g.program)
@@ -182,9 +187,9 @@ func (g *programGen) generate() {
 fn program() needs { pulumi.Engine } fails { pulumi.Error } {` + body + `}
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let settings = pulumi.settings()
-        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
     }
 }
 `)
@@ -192,16 +197,16 @@ pub fn main() -> u8 {
 
 func (g *programGen) componentStart() {
 	c := g.component
-	g.line("let es: Vec<pulumi.Entry> = []")
+	g.line("let inputs: Vec<pulumi.Entry> = []")
 	for _, v := range g.program.ConfigVariables() {
 		in := c.inputs[v.LogicalName()]
 		if optionalConfig(v) {
-			g.line("pulumi.put_opt(mut es, %s, args.%s)", text(v.LogicalName()), in)
+			g.line("pulumi.put_opt(mut inputs, %s, args.%s)", text(v.LogicalName()), in)
 		} else {
-			g.line("pulumi.put(mut es, %s, args.%s)", text(v.LogicalName()), in)
+			g.line("pulumi.put(mut inputs, %s, args.%s)", text(v.LogicalName()), in)
 		}
 	}
-	g.line("let res = pulumi.component(%s, name, move es, move options)?", text(c.token))
+	g.line("let component = pulumi.component(%s, name, move inputs, move options)?", text(c.token))
 }
 
 func (g *programGen) componentEnd() {
@@ -239,7 +244,7 @@ func (g *programGen) componentEnd() {
 	for _, o := range outs {
 		g.line("    %s: out_%s,", c.outputs[o.LogicalName()], c.outputs[o.LogicalName()])
 	}
-	g.line("    res: move res,")
+	g.line("    res: move component,")
 	g.line("}")
 	var pairs []string
 	for _, o := range outs {
@@ -467,11 +472,20 @@ func (g *programGen) resourceNames(r *schema.Resource) *resourceNames {
 	if err != nil {
 		return nil
 	}
-	return n.resources[r.Token]
+	if rn, ok := n.resources[r.Token]; ok {
+		return rn
+	}
+	if r = g.findResource(r.Token); r != nil {
+		return n.resources[r.Token]
+	}
+	return nil
 }
 
 func (g *programGen) construct(n *pcl.Resource, name, options string) (string, string) {
 	token, _ := n.GetToken()
+	if r := g.findResource(token); n.Schema == nil && r != nil {
+		n.Schema = r
+	}
 	rn := g.resourceNames(n.Schema)
 	if rn == nil {
 		switch token {
@@ -619,7 +633,7 @@ func (g *programGen) options(o *pcl.ResourceOptions) string {
 	if o != nil && o.Parent != nil {
 		parent = g.resourceRef(o.Parent)
 	} else if g.component != nil {
-		parent = "res.clone()"
+		parent = "component.clone()"
 	}
 	if parent != "" {
 		add("parent", ".Some("+parent+")")
@@ -1398,6 +1412,9 @@ func (g *programGen) function(e *model.FunctionCallExpression) value {
 		return value{code: "pulumi." + e.Name + "(pulumi.array(" + brackets(parts, g.indent) + "))", typ: anyType}
 	case "notImplemented":
 		s, _ := constantText(e.Args[0])
+		if _, hook := g.vars["args"]; hook {
+			return value{code: "pulumi.hook_failure(" + text(s) + ")", typ: anyType}
+		}
 		return value{code: "pulumi.not_implemented(" + text(s) + ")?", typ: anyType}
 	case "getOutput":
 		return value{code: "pulumi.stack_output(" + g.resourceRef(e.Args[0]) + ", " + g.expr(e.Args[1], nil).code + ")", typ: anyType}
@@ -1541,6 +1558,23 @@ func (g *programGen) exists(e *model.FunctionCallExpression) value {
 		entries, PackageName(strings.SplitN(token, ":", 2)[0])), typ: anyType}
 }
 
+// findResource finds a resource whose schema the binder didn't attach, as when a program pins its version.
+func (g *programGen) findResource(token string) *schema.Resource {
+	n, ok := g.packages[strings.SplitN(token, ":", 2)[0]]
+	if !ok {
+		return nil
+	}
+	canonical := func(token string) string {
+		return n.pkg.TokenToModule(token) + ":" + tokenName(token)
+	}
+	for _, r := range n.pkg.Resources {
+		if canonical(r.Token) == canonical(token) {
+			return r
+		}
+	}
+	return nil
+}
+
 func (g *programGen) findFunction(token string) (*schema.Function, *functionNames, *names) {
 	pkg := strings.SplitN(token, ":", 2)[0]
 	n, ok := g.packages[pkg]
@@ -1615,7 +1649,7 @@ func (g *programGen) invoke(e *model.FunctionCallExpression) value {
 		options = g.invokeOptions(e.Args[2])
 	}
 	if g.component != nil && !strings.Contains(options, "parent:") {
-		options = strings.Replace(options, ".{", ".{ parent: .Some(res.clone()),", 1)
+		options = strings.Replace(options, ".{", ".{ parent: .Some(component.clone()),", 1)
 		options = strings.Replace(options, ",}", " }", 1)
 	}
 	if f != nil {

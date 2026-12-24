@@ -1,0 +1,7 @@
+name: hello
+runtime: blood
+description: A Blood program with configuration, a loop, a secret and a component
+config:
+  name:
+    type: string
+    default: world

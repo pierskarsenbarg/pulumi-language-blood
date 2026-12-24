@@ -1,0 +1,207 @@
+/// Resource hooks: commands that run when a resource is created, updated or deleted, or when that fails.
+/// The engine calls back into the program to run them, so [[run]] listens for it.
+namespace pulumi
+
+/// A hook to use in [[ResourceOptions]].
+@derive(Eq, Show)
+pub struct Hook { name: str }
+
+/// When a hook runs.
+@derive(Eq, Show)
+pub enum HookPoint { BeforeCreate, AfterCreate, BeforeUpdate, AfterUpdate, BeforeDelete, AfterDelete, OnError }
+
+pub struct HookOptions {
+    /// Whether to run during a preview too.
+    on_dry_run: bool = false,
+    /// Whether a failure is only a warning.
+    ignore_errors: bool = false,
+}
+
+priv const HOOK_ARGUMENT: str = "\u{1}pulumi-hook-argument:"
+priv const HOOK_FAILURE: str = "\u{1}pulumi-hook-failure:"
+
+/// Something about the resource a hook runs for: `name`, `type`, `urn` or `id`. Use it in the hook's command.
+pub fn hook_argument(name: str) -> Output<Any> { Output { raw: .Text("$HOOK_ARGUMENT$name\u{1}") } }
+
+/// Makes the hook fail with `message`.
+pub fn hook_failure(message: str) -> Output<Any> { Output { raw: .Text("$HOOK_FAILURE$message") } }
+
+priv fn callback(kind: str, name: str, command: Vec<Output<Any>>) -> pulumi.rpc.Callback needs { Engine } {
+    let parts = Value.List(command.map { c => Value.Text(plain_text(c.raw.strip())) })
+    // The engine sends the token back as it is, so it can say what to run. Nobody else knows the secret in it.
+    let body = Value.Object([entry("kind", .Text(kind.clone())), entry("name", .Text(name.clone())), entry("command", move parts)])
+    let at = Engine.callbacks()
+    pulumi.rpc.Callback { target: at.0.clone(), token: "${at.1} ${body.json()}" }
+}
+
+/// A hook that runs a command around an operation on a resource. The operation fails if the command does.
+/// Anything unknown or secret in `command` is passed as it is.
+pub fn Hook.resource(name: str, command: Vec<Output<Any>>, options: HookOptions) -> Hook needs { Engine } fails { Error } {
+    let _ = stack_urn()?
+    Engine.register_hook(pulumi.rpc.RegisterResourceHookRequest {
+        name: name.clone(), callback: .Some(callback("resource", name, command)), on_dry_run: options.on_dry_run, ignore_errors: options.ignore_errors,
+    })?
+    Hook { name: name.clone() }
+}
+
+/// A hook that runs a command when an operation fails, and tries the operation again if the command succeeds.
+pub fn Hook.error(name: str, command: Vec<Output<Any>>, options: HookOptions) -> Hook needs { Engine } fails { Error } {
+    let _ = stack_urn()?
+    Engine.register_error_hook(pulumi.rpc.RegisterErrorHookRequest { name: name.clone(), callback: .Some(callback("error", name, command)) })?
+    Hook { name: name.clone() }
+}
+
+priv fn hook_binding(hooks: Vec<(HookPoint, Vec<Hook>)>) -> Option<pulumi.rpc.RegisterResourceRequest_ResourceHooksBinding> {
+    if hooks.is_empty() { return .None }
+    let b = pulumi.rpc.RegisterResourceRequest_ResourceHooksBinding {}
+    for h in hooks { for x in h.1 {
+        let name = x.name.clone()
+        match h.0 {
+            .BeforeCreate => b.before_create.push(name),
+            .AfterCreate => b.after_create.push(name),
+            .BeforeUpdate => b.before_update.push(name),
+            .AfterUpdate => b.after_update.push(name),
+            .BeforeDelete => b.before_delete.push(name),
+            .AfterDelete => b.after_delete.push(name),
+            .OnError => b.on_error.push(name),
+        }
+    } }
+    .Some(move b)
+}
+
+// ---- running them ----
+
+/// Runs a hook's command. `""` if it succeeded, otherwise what went wrong.
+priv fn run_command(command: Vec<Value>, about: Vec<(str, str)>) -> str needs { std.sys.Process } {
+    let words: Vec<str> = []
+    for c in command {
+        let word = plain_text(c)
+        for a in about { word = word.replace("$HOOK_ARGUMENT${a.0}\u{1}", a.1) }
+        if word.starts_with(HOOK_FAILURE) { return word.replace(HOOK_FAILURE, "") }
+        if word.contains(HOOK_ARGUMENT) { return "the command uses something that hooks aren't told: ${word.replace(HOOK_ARGUMENT, "")}" }
+        words.push(word)
+    }
+    if words.is_empty() { return "the hook has no command" }
+    let program = words[0].clone()
+    let args: Vec<str> = []
+    for i in 1..words.len() { args.push(words[i].clone()) }
+    try {
+        let out = std.sys.Process.run_status(std.sys.Command { program: program.clone(), args: move args, cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 0 })?
+        if out.status is .Code(0) { "" } else { "the command $program failed (${std.text.show(out.status)}): ${out.stderr}" }
+    } catch { std.sys.IoError { .. } => "the command $program couldn't be run" }
+}
+
+/// Answers one call, given its request message.
+priv fn invoke_hook(req: pulumi.rpc.CallbackInvokeRequest, secret: str) -> pulumi.rpc.CallbackInvokeResponse needs { std.sys.Process } fails { grpc.Status } {
+    let prefix = "$secret "
+    if !req.token.starts_with(prefix) { fail grpc.Status.new(.Unauthenticated, "unknown callback") }
+    let hook = Value.from_json(std.json.Value.parse(req.token[prefix.len()..req.token.len()]) ?? std.json.Value.Null)
+    let command: Vec<Value> = if hook.field("command") is .Some(.List(xs)) { xs } else { [] }
+    let max = 419_430_400u64
+    if text_of(hook.field("kind")) == "error" {
+        let r = grpc.Decoder.decode_message(pulumi.rpc.ErrorHookRequestDecoder {}, req.request.view_of(), max)?
+        let failed = run_command(command, [("name", r.name.clone()), ("type", r.r#type.clone()), ("urn", r.urn.clone()), ("id", r.id.clone())])
+        return pulumi.rpc.CallbackInvokeResponse { response: pulumi.rpc.ErrorHookResponse.encode(pulumi.rpc.ErrorHookResponse { retry: failed.is_empty() }) }
+    }
+    let r = grpc.Decoder.decode_message(pulumi.rpc.ResourceHookRequestDecoder {}, req.request.view_of(), max)?
+    let failed = run_command(command, [("name", r.name.clone()), ("type", r.r#type.clone()), ("urn", r.urn.clone()), ("id", r.id.clone())])
+    pulumi.rpc.CallbackInvokeResponse { response: pulumi.rpc.ResourceHookResponse.encode(pulumi.rpc.ResourceHookResponse { error: failed }) }
+}
+
+priv fn header(name: str, value: str) -> http.H2Field { http.H2Field { name: std.bytes.of_str(name).view_of().to_vec(), value: std.bytes.of_str(value).view_of().to_vec() } }
+
+/// Answers a call. `body` is one gRPC message: a compression flag, a four-byte length and the bytes.
+priv fn answer(mut sock: http.H2Socket, stream: u32, body: Vec<u8>, secret: str) needs { std.sys.Process } fails { http.H2Error } {
+    let head: Vec<http.H2Field> = [header(":status", "200"), header("content-type", "application/grpc")]
+    let r: Result<pulumi.rpc.CallbackInvokeResponse, grpc.Status> = try {
+        if body.len() < 5 || body[0] != 0 { fail grpc.Status.new(.Unimplemented, "compressed messages aren't supported") }
+        let req = grpc.Decoder.decode_message(pulumi.rpc.CallbackInvokeRequestDecoder {}, body[5..body.len()], 419_430_400u64)?
+        .Ok(invoke_hook(req, secret)?)
+    } catch { e => .Err(e) }
+    match r {
+        .Ok(m) => {
+            let bytes = pulumi.rpc.CallbackInvokeResponse.encode(m)
+            let n = bytes.len()
+            let frame: Vec<u8> = [0, (n / 16_777_216 % 256).to_u8(), (n / 65_536 % 256).to_u8(), (n / 256 % 256).to_u8(), (n % 256).to_u8()]
+            for b in bytes { frame.push(b) }
+            sock.send_headers(stream, head, false)?
+            sock.send_data(stream, frame.view_of(), false)?
+            sock.send_trailers(stream, [header("grpc-status", "0")])?
+        },
+        .Err(e) => {
+            head.push(header("grpc-status", "${e.code.to_u8()}"))
+            head.push(header("grpc-message", e.message))
+            sock.send_headers(stream, head, true)?
+        },
+    }
+}
+
+/// Handles one connection until it closes, or `stop`.
+///
+/// This speaks gRPC over the HTTP/2 socket itself: a handler in the `grpc` package can't have effects, so it
+/// couldn't start a process.
+priv fn converse(mut sock: http.H2Socket, secret: str, stop: std.sync.Atomic<bool>)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Process } fails { http.H2Error, http.FetchError } {
+    let calls: Map<u32, Vec<u8>> = Map.new()
+    while !stop.load(.Acquire) {
+        match sock.poll_stream(std.sys.Clock.now() + 5_000_000)? {
+            .Eof => return,
+            .Event(event) => match event {
+                .Headers { stream, .. } => { let _ = calls.insert(stream, []) },
+                .Data { stream, bytes, end_stream } => {
+                    let body: Vec<u8> = calls.remove(stream) ?? []
+                    for b in bytes { body.push(b) }
+                    if end_stream { answer(mut sock, stream, body, secret)? } else {
+                        if !bytes.is_empty() { sock.release_stream_capacity(stream, bytes.len())? }
+                        let _ = calls.insert(stream, move body)
+                    }
+                },
+                .Reset { stream, .. } => { let _ = calls.remove(stream) },
+                _ => (),
+            },
+            _ => (),
+        }
+    }
+}
+
+/// Answers the engine until `stop`, one connection at a time.
+priv fn serve(l: std.os.Fd, secret: str, stop: std.sync.Atomic<bool>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Process } {
+    while !stop.load(.Acquire) {
+        let peer: std.os.Fd = try { std.sys.Net.accept(l)? } catch { _ => return }
+        let sock = try { http.H2Socket.accept(move peer, http.H2Config.streaming())? } catch { _ => continue }
+        try { converse(mut sock, secret, stop)? } catch { _ => () }
+        http.H2Socket.close(move sock)
+    }
+}
+
+/// Runs a program and gives `main` its exit status.
+pub fn run(program: () -> Result<(), Error>) -> u8
+    needs { Engine, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+    try {
+        let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions { backlog: 16 })?
+        defer std.sys.Fs.close_quiet(move l)
+        let port = std.sys.Net.local_port(l)?
+        let secret = std.enc.hex_str((std.sys.Random.bytes(32) ?? []).view_of())
+        if secret.is_empty() { std.sys.Stdio.eprintln("can't get random numbers from the operating system")
+            return 1 }
+        Engine.set_callbacks("127.0.0.1:$port", secret)
+        let stop = std.sync.Atomic.new(false)
+        let code = 1u8
+        scope {
+            let t = fork { serve(l, secret, stop) }
+            defer std.tasks.Task.join_ok(move t)
+            // The stack comes first, so that tasks the program forks don't race to register it.
+            let result: Result<(), Error> = try { let _ = stack_urn()?
+                program() } catch { e => .Err(e) }
+            code = finish(move result)
+            stop.store(true, .Release)
+            // Wakes the server if it's still waiting for a connection.
+            try { let s = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
+                std.sys.Net.close_quiet(move s) } catch { _ => () }
+        }
+        code
+    } catch { std.sys.IoError { .. } => {
+        std.sys.Stdio.eprintln("can't listen for the engine's calls")
+        1
+    } }
+}
