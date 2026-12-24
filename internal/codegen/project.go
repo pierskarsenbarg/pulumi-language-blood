@@ -19,7 +19,6 @@ const (
 	SDKsFile = "pulumi-sdks.json"
 	// CoreVersion is the version of the Blood `pulumi` package.
 	CoreVersion = "0.1.0"
-	coreRepo    = "https://github.com/pierskarsenbarg/pulumi-language-blood.git"
 
 	caps = "[.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]"
 )
@@ -72,9 +71,6 @@ func AddDependency(manifest, name string) (string, error) {
 	i += len("    deps: [")
 	return manifest[:i] + "\n" + strings.TrimSuffix(dep(name), "\n") + manifest[i:], nil
 }
-
-// CoreSource says where to fetch the `pulumi` package if there's no local copy.
-func CoreSource() (url, ref, dir string) { return coreRepo, "sdk/v" + CoreVersion, "sdk/pulumi" }
 
 // GenerateProject writes a program and everything needed to build it.
 func GenerateProject(dir string, project workspace.Project, program *pcl.Program, local map[string]string) error {

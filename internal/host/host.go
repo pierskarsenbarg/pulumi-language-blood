@@ -31,6 +31,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/pierskarsenbarg/pulumi-language-blood/internal/codegen"
+	core "github.com/pierskarsenbarg/pulumi-language-blood/sdk"
 )
 
 // Version is the version of the language host, set when it's released.
@@ -319,8 +320,8 @@ func (h *Host) InstallDependencies(req *pulumirpc.InstallDependenciesRequest, se
 	if err != nil {
 		return err
 	}
-	if manifestVersion(filepath.Join(dir, "sdks", "pulumi")) == "" {
-		if err := h.fetchCore(server.Context(), dir, stdout, stderr); err != nil {
+	if _, ok := sources["pulumi"]; !ok {
+		if err := addCore(dir); err != nil {
 			return err
 		}
 	}
@@ -333,22 +334,9 @@ func (h *Host) InstallDependencies(req *pulumirpc.InstallDependenciesRequest, se
 	return nil
 }
 
-// fetchCore puts the `pulumi` package in a program's workspace, from this host's own repository.
-func (h *Host) fetchCore(ctx context.Context, dir string, stdout, stderr io.Writer) error {
-	url, ref, sub := codegen.CoreSource()
-	tmp, err := os.MkdirTemp("", "pulumi-blood-sdk-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(tmp)
-	fmt.Fprintf(stdout, "Fetching the pulumi package for Blood (%s)\n", ref)
-	c, done := h.command(ctx, tmp, "git", "clone", "--quiet", "--depth=1", "--branch", ref, url, "repo")
-	defer done()
-	c.Stdout, c.Stderr = stdout, stderr
-	if err := c.Run(); err != nil {
-		return fmt.Errorf("fetching the pulumi package from %s at %s: %w", url, ref, err)
-	}
-	return copyPackage(filepath.Join(tmp, "repo", sub), filepath.Join(dir, "sdks", "pulumi"))
+// addCore puts the `pulumi` package that comes with this host in a program's workspace.
+func addCore(dir string) error {
+	return copyFrom(core.Pulumi, "pulumi", filepath.Join(dir, "sdks", "pulumi"))
 }
 
 func within(path, dir string) bool {
@@ -358,13 +346,15 @@ func within(path, dir string) bool {
 
 // copyPackage replaces to with a copy of the Blood package at from, leaving out what a build made.
 // Files that haven't changed are left alone, so that builds stay incremental.
-func copyPackage(from, to string) error {
+func copyPackage(from, to string) error { return copyFrom(os.DirFS(from), ".", to) }
+
+func copyFrom(source fs.FS, root, to string) error {
 	want := map[string]bool{}
-	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(source, root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(from, p)
+		rel, err := filepath.Rel(filepath.FromSlash(root), filepath.FromSlash(p))
 		if err != nil {
 			return err
 		}
@@ -378,7 +368,7 @@ func copyPackage(from, to string) error {
 			return nil
 		}
 		want[rel] = true
-		data, err := os.ReadFile(p)
+		data, err := fs.ReadFile(source, p)
 		if err != nil {
 			return err
 		}

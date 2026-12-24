@@ -23,7 +23,7 @@ This is experimental. Blood itself is pre-alpha, and this is built and tested ag
 
 ## Install
 
-You need Go, [Blood](https://github.com/anomalyco/blood#readme), git and the [Pulumi CLI](https://www.pulumi.com/docs/install/). Put the language host on your `PATH`, where the CLI looks for it:
+You need Go, [Blood](https://github.com/anomalyco/blood#readme) and the [Pulumi CLI](https://www.pulumi.com/docs/install/). Put the language host on your `PATH`, where the CLI looks for it:
 
 ```sh
 go install github.com/pierskarsenbarg/pulumi-language-blood/cmd/pulumi-language-blood@latest
@@ -40,7 +40,7 @@ pulumi stack init dev
 pulumi up
 ```
 
-To start your own project, copy that folder without its `pulumi-sdks.json`. `pulumi install` then fetches the `pulumi` package from this repository. Add a provider with:
+To start your own project, copy that folder without its `pulumi-sdks.json`. `pulumi install` then adds the `pulumi` package, which comes with the language host. Add a provider with:
 
 ```sh
 pulumi package add random
@@ -119,4 +119,4 @@ PULUMI_ACCEPT=1 go test ./tests     # rewrite the generated code in tests/testda
 
 Blood passes 200 of Pulumi's 224 language conformance tests. The other 24 are skipped: 19 are for providers and policy packs, and [`tests/unsupported_test.go`](tests/unsupported_test.go) says why for the other five.
 
-The version of the `pulumi` package is in `sdk/pulumi/package.blood` and `internal/codegen/project.go`. To release one, change both and push the tag `sdk/v<version>`, which is what `pulumi install` fetches.
+The `pulumi` package is embedded in the language host. Its version is in both `sdk/pulumi/package.blood` and `internal/codegen/project.go`.
