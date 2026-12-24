@@ -1,0 +1,16 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let enum_res = pulumi_enum.Res.new("enumRes", .{ int_enum: .Some(pulumi.integer(1)), string_enum: .Some(pulumi.text("one")) }, .{})?
+    let res = pulumi_docs.Resource.new("res", .{
+        in_: pulumi_docs.fun(.{ in_: pulumi.boolean(false) }, .{})?.get("out").cast(),
+        external_enum: pulumi.text("one"),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

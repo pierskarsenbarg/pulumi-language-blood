@@ -1,0 +1,16 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a = pulumi_output_value_input_deps.Custom.new("a", .{ value: pulumi.text("a") }, .{})?
+    let b = pulumi_output_value_input_deps.Custom.new("b", .{ value: pulumi.text("b") }, .{})?
+    let comp = pulumi_output_value_input_deps.Component.new("comp", .{
+        refs: pulumi_output_value_input_deps.Refs { x: a.value.clone(), y: b.value.clone() }.out(),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

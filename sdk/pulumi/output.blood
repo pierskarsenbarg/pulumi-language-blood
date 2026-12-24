@@ -1,0 +1,256 @@
+/// Typed outputs. An [[Output]] is resolved by the time you hold it: it is a value, or it is unknown
+/// because this is a preview.
+namespace pulumi
+
+/// A value that remembers whether it is known, whether it is secret and which resources it came from.
+/// `T` says what the value should be; [[Output.cast]] changes it without checking.
+@derive(Show)
+pub struct Output<T> { raw: Value }
+
+/// The type of an output that could be anything.
+pub struct Any {}
+pub struct Asset {}
+pub struct Archive {}
+
+pub trait FromValue { fn from_value(v: Value) -> Option<Self>; }
+pub trait ToValue { fn to_value(v: Self) -> Value; }
+
+impl FromValue for Value { fn from_value(v: Value) -> Option<Value> { .Some(v.clone()) } }
+impl ToValue for Value { fn to_value(v: Value) -> Value { v.clone() } }
+impl FromValue for str { fn from_value(v: Value) -> Option<str> { if v.bare() is .Text(s) { .Some(s.clone()) } else { .None } } }
+impl ToValue for str { fn to_value(v: str) -> Value { Value.Text(v.clone()) } }
+impl FromValue for f64 { fn from_value(v: Value) -> Option<f64> { if v.bare() is .Number(n) { .Some(n) } else { .None } } }
+impl ToValue for f64 { fn to_value(v: f64) -> Value { Value.Number(v) } }
+impl FromValue for i64 { fn from_value(v: Value) -> Option<i64> { if v.bare() is .Number(n) { .Some(n.to_i64()) } else { .None } } }
+impl ToValue for i64 { fn to_value(v: i64) -> Value { Value.Number(v.to_f64()) } }
+impl FromValue for bool { fn from_value(v: Value) -> Option<bool> { if v.bare() is .Bool(b) { .Some(b) } else { .None } } }
+impl ToValue for bool { fn to_value(v: bool) -> Value { Value.Bool(v) } }
+impl<T: FromValue> FromValue for Vec<T> {
+    fn from_value(v: Value) -> Option<Vec<T>> {
+        let out: Vec<T> = []
+        match v.bare() {
+            .List(xs) => for x in xs { match T.from_value(x) { .Some(t) => out.push(move t), .None => return .None } },
+            _ => return .None,
+        }
+        .Some(move out)
+    }
+}
+impl<T: ToValue> ToValue for Vec<T> {
+    fn to_value(v: Vec<T>) -> Value {
+        let out: Vec<Value> = []
+        for x in v { out.push(T.to_value(x)) }
+        Value.List(move out)
+    }
+}
+
+pub fn of(move raw: Value) -> Output<Any> { Output { raw: move raw } }
+pub fn text(s: str) -> Output<str> { Output { raw: .Text(s.clone()) } }
+pub fn number(n: f64) -> Output<f64> { Output { raw: .Number(n) } }
+pub fn integer(n: i64) -> Output<i64> { Output { raw: .Number(n.to_f64()) } }
+pub fn boolean(b: bool) -> Output<bool> { Output { raw: .Bool(b) } }
+pub fn null() -> Output<Any> { Output { raw: .Null } }
+pub fn unknown() -> Output<Any> { Output { raw: .Unknown } }
+
+pub fn list<T>(move xs: Vec<Output<T>>) -> Output<Vec<T>> {
+    let out: Vec<Value> = []
+    for x in move xs { let Output { raw } = move x
+        out.push(move raw) }
+    Output { raw: .List(move out) }
+}
+
+/// A list of values of any type.
+pub fn array(move xs: Vec<Output<Any>>) -> Output<Vec<Any>> { list(move xs) }
+
+/// A map whose values all have the same type.
+pub fn map<T>(move xs: Vec<(str, Output<T>)>) -> Output<Map<str, T>> {
+    let out: Vec<Entry> = []
+    for x in move xs { let (key, o) = move x
+        let Output { raw } = move o
+        put_entry(mut out, Entry { key, value: move raw }) }
+    Output { raw: .Object(move out) }
+}
+
+/// An object whose values can have different types: `object([("a", text("x").any())])`.
+pub fn object(move xs: Vec<(str, Output<Any>)>) -> Output<Any> { map(move xs).cast() }
+
+/// Appends `e`, replacing an entry with the same key.
+pub fn put_entry(mut out: Vec<Entry>, move e: Entry) {
+    for i in 0..out.len() { if out[i].key == e.key { out[i].value = e.value.clone()
+        return } }
+    out.push(move e)
+}
+
+pub fn Output.cast<T, U>(o: Output<T>) -> Output<U> { Output { raw: o.raw.clone() } }
+pub fn Output.any<T>(o: Output<T>) -> Output<Any> { Output { raw: o.raw.clone() } }
+
+/// `.Some` of the output, or `.None` if it is null. For optional arguments.
+pub fn Output.opt<T, U>(o: Output<T>) -> Option<Output<U>> { if o.raw.bare() is .Null { .None } else { .Some(o.cast()) } }
+
+pub fn Output.is_known<T>(o: Output<T>) -> bool { !o.raw.has_unknown() && !o.raw.has_failed() }
+pub fn Output.is_secret<T>(o: Output<T>) -> bool { o.raw.has_secret() }
+pub fn Output.is_null<T>(o: Output<T>) -> bool { o.raw.bare() is .Null }
+pub fn Output.secret<T>(o: Output<T>) -> Output<T> { Output { raw: Value.wrap(o.raw.clone(), true, []) } }
+
+pub fn Output.unsecret<T>(o: Output<T>) -> Output<T> {
+    if o.raw is .Wrapped { deps, inner, .. } { Output { raw: Value.wrap(inner.get(), false, deps) } } else { Output { raw: o.raw.clone() } }
+}
+
+/// The URNs this output came from.
+pub fn Output.urns<T>(o: Output<T>) -> Vec<str> { let out: Vec<str> = []
+    o.raw.collect_deps(mut out)
+    out }
+
+/// The value, or `.None` if it isn't known yet or isn't a `T`.
+pub fn Output.peek<T: FromValue>(o: Output<T>) -> Option<T> { T.from_value(o.raw) }
+
+/// Transforms the value once it is known. The result stays secret and keeps its dependencies.
+/// During a preview, `f` isn't called for an unknown value. Pulumi calls this `apply`.
+pub fn Output.map<T: FromValue, U: ToValue>(o: Output<T>, f: T -> U) -> Output<U> {
+    if o.raw.has_failed() { return Output { raw: .Failed } }
+    let out: Value = match T.from_value(o.raw) {
+        .Some(v) => { let u = f(v)
+            U.to_value(u) },
+        .None => Value.Unknown,
+    }
+    let deps: Vec<str> = []
+    o.raw.collect_deps(mut deps)
+    Output { raw: Value.wrap(move out, o.raw.has_secret(), deps) }
+}
+
+// ---- reading into values ----
+
+priv fn lift(v: Value, f: Value -> Value) -> Output<Any> { Output { raw: v.through({ x: Value => f(x) }) } }
+
+/// Property `key`. Null if there's no such property.
+pub fn Output.get<T>(o: Output<T>, key: str) -> Output<Any> {
+    if o.raw is .Wrapped { secret, deps, inner } {
+        let i = Output<Any> { raw: inner.get() }.get(key)
+        return Output { raw: Value.wrap(i.raw, secret, deps) }
+    }
+    match o.raw {
+        .Unknown => unknown(),
+        .Failed => Output { raw: .Failed },
+        _ => Output { raw: o.raw.field(key) ?? Value.Null },
+    }
+}
+
+/// Element `i`. Null if it's past the end.
+pub fn Output.at<T>(o: Output<T>, i: u64) -> Output<Any> {
+    if o.raw is .Wrapped { secret, deps, inner } {
+        let x = Output<Any> { raw: inner.get() }.at(i)
+        return Output { raw: Value.wrap(x.raw, secret, deps) }
+    }
+    match o.raw {
+        .Unknown => unknown(),
+        .Failed => Output { raw: .Failed },
+        .List(xs) => if i < xs.len() { Output { raw: xs[i].clone() } } else { null() },
+        _ => null(),
+    }
+}
+
+/// Indexes with a computed key: a number for a list, text for an object.
+pub fn Output.index<T, K>(o: Output<T>, key: Output<K>) -> Output<Any> {
+    let r: Output<Any> = match key.raw.bare() {
+        .Number(n) => if o.raw.bare() is .List(_) || o.raw.bare() is .Unknown { o.at(n.to_u64()) } else { o.get(number_text(n)) },
+        .Text(s) => o.get(s),
+        .Failed => Output { raw: .Failed },
+        _ => unknown(),
+    }
+    Output { raw: Value.wrap(r.raw, key.raw.outer_secret(), key.raw.outer_deps()) }
+}
+
+/// Whether property `key` is there. For `try` and `can`.
+pub fn Output.has<T>(o: Output<T>, key: str) -> bool { o.raw.bare() is .Unknown || o.raw.bare().field(key) is .Some(_) }
+
+/// The elements of a list. Fails if the list isn't known, because the number of elements isn't.
+pub fn Output.items<T>(o: Output<T>) -> Vec<Output<Any>> fails { Error } {
+    let out: Vec<Output<Any>> = []
+    match o.raw.bare() {
+        .List(xs) => for x in xs { out.push(Output { raw: Value.wrap(x.clone(), o.raw.outer_secret(), o.raw.outer_deps()) }) },
+        .Object(es) => for e in es { out.push(Output { raw: Value.wrap(e.value.clone(), o.raw.outer_secret(), o.raw.outer_deps()) }) },
+        .Null => (),
+        .Unknown => fail Error.Program { message: "can't loop over a value that isn't known yet" },
+        .Failed => fail Error.Program { message: "can't loop over the output of a failed resource" },
+        _ => fail Error.Program { message: "can't loop over a value that isn't a list or an object" },
+    }
+    out
+}
+
+/// The keys that go with [[Output.items]]: positions for a list, names for an object.
+pub fn Output.keys<T>(o: Output<T>) -> Vec<Output<Any>> fails { Error } {
+    let n = o.items()?.len()
+    let out: Vec<Output<Any>> = []
+    if o.raw.bare() is .Object(es) { for e in es { out.push(Output { raw: .Text(e.key.clone()) }) } } else { for i in 0..n { out.push(Output { raw: .Number(i.to_f64()) }) } }
+    out
+}
+
+/// How many of something to create, from a number or a bool.
+pub fn Output.count<T>(o: Output<T>) -> u64 fails { Error } {
+    match o.raw.bare() {
+        .Number(n) => n.to_u64(),
+        .Bool(b) => if b { 1 } else { 0 },
+        _ => fail Error.Program { message: "the number of resources to create isn't known" },
+    }
+}
+
+/// The value as a condition. False while it isn't known.
+pub fn Output.truthy<T>(o: Output<T>) -> bool { o.raw.bare() is .Bool(true) }
+
+// ---- operators ----
+
+/// Combines `a` and `b`. Unknown if either isn't known, and secret if either is.
+pub fn combine<A, B>(a: Output<A>, b: Output<B>, f: (Value, Value) -> Value) -> Output<Any> {
+    let deps: Vec<str> = []
+    a.raw.collect_deps(mut deps)
+    b.raw.collect_deps(mut deps)
+    let v: Value = if a.raw.has_failed() || b.raw.has_failed() { Value.Failed }
+        else if a.raw.has_unknown() || b.raw.has_unknown() { Value.Unknown }
+        else { f(a.raw.strip(), b.raw.strip()) }
+    Output { raw: Value.wrap(move v, a.raw.has_secret() || b.raw.has_secret(), deps) }
+}
+
+priv fn as_number(v: Value) -> f64 {
+    match v { .Number(n) => n, .Text(s) => std.num.parse_f64(s) ?? 0.0, .Bool(b) => if b { 1.0 } else { 0.0 }, _ => 0.0 }
+}
+
+pub fn add<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Number(as_number(x) + as_number(y)) }) }
+pub fn sub<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Number(as_number(x) - as_number(y)) }) }
+pub fn mul<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Number(as_number(x) * as_number(y)) }) }
+pub fn div<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Number(as_number(x) / as_number(y)) }) }
+pub fn rem<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> {
+    combine(a, b, { x, y => Value.Number((as_number(x).to_i64() % as_number(y).to_i64()).to_f64()) })
+}
+pub fn eq<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Bool(x == y) }) }
+pub fn ne<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Bool(x != y) }) }
+pub fn lt<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Bool(as_number(x) < as_number(y)) }) }
+pub fn le<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Bool(as_number(x) <= as_number(y)) }) }
+pub fn gt<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { lt(b, a) }
+pub fn ge<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { le(b, a) }
+pub fn and<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Bool(x is .Bool(true) && y is .Bool(true)) }) }
+pub fn or<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => Value.Bool(x is .Bool(true) || y is .Bool(true)) }) }
+pub fn not<A>(a: Output<A>) -> Output<Any> { combine(a, null(), { x, y => Value.Bool(!(x is .Bool(true))) }) }
+pub fn neg<A>(a: Output<A>) -> Output<Any> { sub(number(0.0), a) }
+
+/// `a` if `c` is true, otherwise `b`.
+pub fn choose<C, A, B>(c: Output<C>, a: Output<A>, b: Output<B>) -> Output<Any> {
+    let v: Value = match c.raw.bare() { .Bool(x) => if x { a.raw.clone() } else { b.raw.clone() }, .Failed => Value.Failed, _ => Value.Unknown }
+    Output { raw: Value.wrap(move v, c.raw.outer_secret(), c.raw.outer_deps()) }
+}
+
+priv fn plain_text(v: Value) -> str {
+    match v { .Text(s) => s.clone(), .Number(n) => number_text(n), .Null => "", _ => v.json() }
+}
+
+/// Joins the parts into one string.
+pub fn interpolate(parts: Vec<Output<Any>>) -> Output<str> {
+    let all = Output<Any> { raw: .List(parts.map { p => p.raw.clone() }) }
+    fold_text(all)
+}
+
+priv fn fold_text(all: Output<Any>) -> Output<str> {
+    combine(all, null(), { x, y => {
+        let s = ""
+        if x is .List(xs) { for p in xs { s.push(plain_text(p)) } }
+        Value.Text(s)
+    } }).cast()
+}

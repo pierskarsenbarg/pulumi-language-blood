@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    pulumi.export("sumTimes", pulumi.mul(pulumi.add(pulumi.integer(1), pulumi.integer(2)), pulumi.integer(3)))
+    pulumi.export("minusMinus", pulumi.sub(pulumi.integer(10), pulumi.sub(pulumi.integer(4), pulumi.integer(3))))
+    pulumi.export("notAnd", pulumi.not(pulumi.and(pulumi.boolean(true), pulumi.boolean(false))))
+    pulumi.export("negateSum", pulumi.neg(pulumi.add(pulumi.integer(1), pulumi.integer(2))))
+    pulumi.export("conditionalIndex", pulumi.choose(pulumi.boolean(true), pulumi.array([pulumi.integer(1).any()]), pulumi.array([pulumi.integer(2).any()])).at(0))
+    pulumi.export("conditionalCondition", pulumi.choose(pulumi.choose(pulumi.boolean(true), pulumi.boolean(false), pulumi.boolean(true)), pulumi.text("yes"), pulumi.text("no")))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

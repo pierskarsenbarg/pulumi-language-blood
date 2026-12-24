@@ -1,0 +1,238 @@
+/// What a program calls directly: settings, configuration, stack outputs and helpers.
+namespace pulumi
+
+pub fn project() -> str needs { Engine } { Engine.setting("PULUMI_PROJECT") }
+pub fn stack() -> str needs { Engine } { Engine.setting("PULUMI_STACK") }
+pub fn organization() -> str needs { Engine } { or_text(Engine.setting("PULUMI_ORGANIZATION"), "organization") }
+pub fn root_directory() -> str needs { Engine } { Engine.setting("PULUMI_ROOT_DIRECTORY") }
+pub fn cwd() -> str needs { Engine } { Engine.setting("PWD") }
+
+/// Whether this is a preview.
+pub fn dry_run() -> bool needs { Engine } { Engine.setting("PULUMI_DRY_RUN") == "true" }
+
+/// Sets a stack output.
+pub fn export<T>(name: str, value: Output<T>) needs { Engine } { Engine.add_export(Entry { key: name.clone(), value: value.raw.clone() }) }
+
+/// Stops with an error if the Pulumi CLI's version isn't in `range`, such as `>=3.100.0`.
+pub fn require_pulumi_version<T>(range: Output<T>) needs { Engine } fails { Error } {
+    if range.raw.bare() is .Text(s) { Engine.require_version(s)? }
+}
+
+/// Finishes the program: sends the stack's outputs, reports `result` and gives `main` its exit status.
+pub fn finish(move result: Result<(), Error>) -> u8 needs { Engine, std.sys.Stdio } {
+    let done: Result<(), Error> = match move result {
+        .Err(e) => .Err(e),
+        .Ok(_) => try {
+            let urn = stack_urn()?
+            let shown: Vec<Entry> = Engine.exports().filter { e => !e.value.has_failed() }
+            Engine.register_outputs(pulumi.rpc.RegisterResourceOutputsRequest { urn, outputs: .Some(pulumi.pb.Struct { fields: entries_to_pb(shown, false) }) })?
+            Engine.wait_for_shutdown()?
+            .Ok(())
+        } catch { e => .Err(e) },
+    }
+    match done {
+        .Ok(_) => 0,
+        // The engine has said what went wrong. 32 tells the language host not to say it again.
+        .Err(.Engine { .. }) => 32,
+        .Err(.Program { message }) => {
+            let told = try { Engine.log(.Error, message, "")?
+                true } catch { _ => false }
+            if !told { std.sys.Stdio.eprintln(message) }
+            32
+        },
+    }
+}
+
+// ---- configuration ----
+
+priv fn config_key(name: str) -> str needs { Engine } { if name.contains(":") { name.clone() } else { "${project()}:$name" } }
+
+/// A configuration value read as `kind`: `string`, `number`, `int`, `bool` or `object` (JSON).
+/// `.None` if it isn't set.
+pub fn config_opt(name: str, kind: str) -> Option<Output<Any>> needs { Engine } fails { Error } {
+    let key = config_key(name)
+    match Engine.config_value(key) {
+        .None => .None,
+        .Some(found) => {
+            let v: Value = match kind {
+                "string" => Value.Text(found.0.clone()),
+                "bool" => if found.0 == "true" { Value.Bool(true) } else if found.0 == "false" { Value.Bool(false) } else { fail Error.Program { message: "Configuration value '$key' must be true or false" } },
+                "number" | "int" => Value.Number(std.num.parse_f64(found.0) ?? fail Error.Program { message: "Configuration value '$key' must be a number" }),
+                // Untyped values that aren't JSON are plain text.
+                "any" => match (try std.json.Value.parse(found.0)) { .Ok(j) => Value.from_json(j), .Err(_) => Value.Text(found.0.clone()) },
+                _ => match (try std.json.Value.parse(found.0)) { .Ok(j) => Value.from_json(j), .Err(_) => fail Error.Program { message: "Configuration value '$key' must be JSON" } },
+            }
+            .Some(Output { raw: Value.wrap(move v, found.1, []) })
+        },
+    }
+}
+
+/// A configuration value the program can't do without.
+pub fn config(name: str, kind: str) -> Output<Any> needs { Engine } fails { Error } {
+    match config_opt(name, kind)? {
+        .Some(o) => o,
+        .None => {
+            let key = config_key(name)
+            let at = "${organization()}/${project()}/${stack()}"
+            fail Error.Program { message: "Missing required configuration variable '$key'\n\tplease set a value using the command `pulumi config set $key <value> --stack $at`" }
+        },
+    }
+}
+
+/// Like [[config]], for a value that must be secret.
+pub fn config_secret(name: str, kind: str) -> Output<Any> needs { Engine } fails { Error } {
+    match config_opt(name, kind)? {
+        .Some(o) => o.secret(),
+        .None => {
+            let key = config_key(name)
+            let at = "${organization()}/${project()}/${stack()}"
+            fail Error.Program { message: "Missing required configuration variable '$key'\n\tplease set a value using the command `pulumi config set --secret $key <value> --stack $at`" }
+        },
+    }
+}
+
+// ---- helpers ----
+
+priv fn asset(sig: str, field: str, value: str) -> Output<Any> {
+    Output { raw: .Asset([entry(SIG_KEY, .Text(sig.clone())), entry(field, .Text(value.clone()))]) }
+}
+priv fn plain(o: Output<Any>) -> str { plain_text(o.raw.strip()) }
+
+pub fn string_asset<T>(s: Output<T>) -> Output<Any> { asset(SIG_ASSET, "text", plain(o_any(s))) }
+pub fn file_asset<T>(path: Output<T>) -> Output<Any> { asset(SIG_ASSET, "path", plain(o_any(path))) }
+pub fn remote_asset<T>(uri: Output<T>) -> Output<Any> { asset(SIG_ASSET, "uri", plain(o_any(uri))) }
+pub fn file_archive<T>(path: Output<T>) -> Output<Any> { asset(SIG_ARCHIVE, "path", plain(o_any(path))) }
+pub fn remote_archive<T>(uri: Output<T>) -> Output<Any> { asset(SIG_ARCHIVE, "uri", plain(o_any(uri))) }
+pub fn asset_archive<T>(assets: Output<T>) -> Output<Any> { Output { raw: .Asset([entry(SIG_KEY, .Text(SIG_ARCHIVE.clone())), entry("assets", assets.raw.strip())]) } }
+
+priv fn o_any<T>(o: Output<T>) -> Output<Any> { Output { raw: o.raw.clone() } }
+
+/// Reads a file, relative to the program's folder.
+pub fn read_file<T>(path: Output<T>) -> Output<str> needs { Engine } fails { Error } {
+    let bytes = Engine.read_file(plain(path.any()))?
+    let s = std.text.from_utf8(bytes) ?? fail Error.Program { message: "the file '${plain(path.any())}' isn't UTF-8 text" }
+    text(s)
+}
+pub fn file_base64<T>(path: Output<T>) -> Output<str> needs { Engine } fails { Error } {
+    text(std.enc.base64_str(Engine.read_file(plain(path.any()))?.view_of(), .Standard))
+}
+pub fn file_base64_sha256<T>(path: Output<T>) -> Output<str> needs { Engine } fails { Error } {
+    let bytes = Engine.read_file(plain(path.any()))?
+    let d = std.crypto.sha256(bytes.view_of())
+    text(std.enc.base64_str(d, .Standard))
+}
+
+pub fn to_json<T>(o: Output<T>) -> Output<str> { combine(o, null(), { x, y => Value.Text(x.json()) }).cast() }
+pub fn to_base64<T>(o: Output<T>) -> Output<str> { combine(o, null(), { x, y => Value.Text(std.enc.base64_str(std.bytes.of_str(plain_text(x)).view_of(), .Standard)) }).cast() }
+priv fn unbase64(s: str) -> str { let v = std.enc.base64_decode_vec(s, .Standard) ?? []
+    std.text.from_utf8(v) ?? "" }
+pub fn from_base64<T>(o: Output<T>) -> Output<str> { combine(o, null(), { x, y => Value.Text(unbase64(plain_text(x))) }).cast() }
+priv fn sha1_text(s: str) -> str { let d = std.crypto.sha1(std.bytes.of_str(s).view_of())
+    std.enc.hex_str(d) }
+pub fn sha1<T>(o: Output<T>) -> Output<str> { combine(o, null(), { x, y => Value.Text(sha1_text(plain_text(x))) }).cast() }
+
+priv fn size(v: Value) -> f64 { match v { .List(xs) => xs.len().to_f64(), .Object(es) => es.len().to_f64(), .Text(s) => { let n = 0.0
+    for _ in s.chars() { n += 1.0 }
+    n }, _ => 0.0 } }
+/// The number of elements. Known as soon as the list itself is.
+pub fn length<T>(o: Output<T>) -> Output<f64> {
+    let deps: Vec<str> = o.urns()
+    match o.raw.bare() { .Unknown => Output { raw: Value.wrap(Value.Unknown, o.raw.outer_secret(), deps) }, .Failed => Output { raw: .Failed },
+        v => Output { raw: Value.wrap(Value.Number(size(v)), o.raw.outer_secret(), deps) } }
+}
+priv fn wrapped_index(v: Value, i: Value) -> Value {
+    if v is .List(xs) { if i is .Number(n) { if !xs.is_empty() { return xs[n.to_u64() % xs.len()].clone() } } }
+    Value.Null
+}
+/// Element `i`, starting again from the first past the end.
+pub fn element<T, I>(o: Output<T>, i: Output<I>) -> Output<Any> { combine(o, i, { x, y => wrapped_index(x, y) }) }
+priv fn join_text(sep: Value, xs: Value) -> str { let parts: Vec<str> = []
+    if xs is .List(vs) { for v in vs { parts.push(plain_text(v)) } }
+    std.text.join(parts, plain_text(sep)) }
+pub fn join<S, T>(sep: Output<S>, o: Output<T>) -> Output<str> { combine(sep, o, { x, y => Value.Text(join_text(x, y)) }).cast() }
+priv fn split_text(sep: str, s: str) -> Value { let out: Vec<Value> = []
+    for p in s.split(sep) { out.push(Value.Text(p.clone())) }
+    Value.List(move out) }
+pub fn split<S, T>(sep: Output<S>, o: Output<T>) -> Output<Vec<str>> { combine(sep, o, { x, y => split_text(plain_text(x), plain_text(y)) }).cast() }
+/// The only element, or null if there are none.
+pub fn single_or_none<T>(o: Output<T>) -> Output<Any> fails { Error } {
+    if o.raw.bare() is .List(xs) { if xs.len() > 1 { fail Error.Program { message: "expected at most one element, found ${xs.len()}" } } }
+    o.at(0)
+}
+priv fn entries_of(v: Value) -> Value { let out: Vec<Value> = []
+    if v is .Object(es) { let sorted = es.clone()
+        sorted.sort_by { (a: Entry, b: Entry) -> Ordering => a.key.cmp(b.key) }
+        for e in sorted { out.push(Value.Object([entry("key", .Text(e.key.clone())), entry("value", e.value.clone())])) } }
+    if v is .List(xs) { for i in 0..xs.len() { out.push(Value.Object([entry("key", .Number(i.to_f64())), entry("value", xs[i].clone())])) } }
+    Value.List(move out) }
+/// `{ key, value }` for each property, sorted by key.
+pub fn entries<T>(o: Output<T>) -> Output<Any> { combine(o, null(), { x, y => entries_of(x) }) }
+/// Property `key`, or `fallback` if there's no such property.
+pub fn lookup_or<T, K, D>(o: Output<T>, key: Output<K>, fallback: Output<D>) -> Output<Any> {
+    let v = o.index(key)
+    if v.raw.bare() is .Null { Output { raw: Value.wrap(fallback.raw.clone(), v.raw.outer_secret(), v.raw.outer_deps()) } } else { v }
+}
+priv fn count_up(from: Value, to: Value) -> Value { let out: Vec<Value> = []
+    let i = as_number(from)
+    while i < as_number(to) { out.push(Value.Number(i))
+        i += 1.0 }
+    Value.List(move out) }
+pub fn range<A, B>(from: Output<A>, to: Output<B>) -> Output<Any> { combine(from, to, { x, y => count_up(x, y) }) }
+priv fn pick(v: Value, largest: bool) -> Value { let best: Option<f64> = .None
+    if v is .List(xs) { for x in xs { let n = as_number(x)
+        if best is .Some(b) { if (largest && n > b) || (!largest && n < b) { best = .Some(n) } } else { best = .Some(n) } } }
+    if best is .Some(b) { Value.Number(b) } else { Value.Null } }
+pub fn max<T>(xs: Output<T>) -> Output<Any> { combine(xs, null(), { x, y => pick(x, true) }) }
+pub fn min<T>(xs: Output<T>) -> Output<Any> { combine(xs, null(), { x, y => pick(x, false) }) }
+
+priv fn joined(a: Value, b: Value) -> Value { let out: Vec<Value> = []
+    if a is .List(xs) { for x in xs { out.push(x.clone()) } }
+    if b is .List(xs) { for x in xs { out.push(x.clone()) } }
+    Value.List(move out) }
+pub fn concat<A, B>(a: Output<A>, b: Output<B>) -> Output<Any> { combine(a, b, { x, y => joined(x, y) }) }
+
+/// Builds an object from computed keys, as a `for` expression does.
+pub fn collect(move xs: Vec<(Output<Any>, Output<Any>)>) -> Output<Any> {
+    let out: Vec<Entry> = []
+    let secret = false
+    let deps: Vec<str> = []
+    for x in xs {
+        if !x.0.is_known() { return unknown() }
+        if x.0.is_secret() { secret = true }
+        x.0.raw.collect_deps(mut deps)
+        put_entry(mut out, Entry { key: plain_text(x.0.raw.strip()), value: x.1.raw.clone() })
+    }
+    Output { raw: Value.wrap(Value.Object(move out), secret, deps) }
+}
+
+/// Output `name` of the stack that `reference` points at.
+pub fn stack_output<N>(reference: Resource, name: Output<N>) -> Output<Any> needs { Engine } {
+    let all = reference.get("outputs")
+    let v = all.index(name)
+    let secrets = reference.get("secretOutputNames")
+    let hidden = false
+    if secrets.raw.strip() is .List(xs) { for x in xs { if x == name.raw.strip() { hidden = true } } }
+    if hidden { v.secret() } else { v }
+}
+
+// ---- built-in resources ----
+
+pub struct StackReferenceArgs { name: Option<Output<str>> = .None }
+/// Another stack's outputs.
+@derive(Show)
+pub struct StackReference { res: Resource, id: Output<str>, urn: Output<str>, name: Output<str>, outputs: Output<Any> }
+pub fn StackReference.new(name: str, move args: StackReferenceArgs, move options: ResourceOptions) -> StackReference needs { Engine } fails { Error } {
+    let target: Value = if args.name is .Some(n) { n.raw.clone() } else { Value.Text(name.clone()) }
+    let r = Registration { r#type: "pulumi:pulumi:StackReference", name: name.clone(), inputs: [entry("name", target.clone())], options: move options }
+    let res = read(move r, Output { raw: target })?
+    StackReference { id: res.id.clone(), urn: text(res.urn), name: res.get("name").cast(), outputs: res.get("outputs"), res }
+}
+
+pub struct StashArgs { input: Output<Any> }
+/// Keeps a value in the stack's state.
+@derive(Show)
+pub struct Stash { res: Resource, id: Output<str>, urn: Output<str>, input: Output<Any>, output: Output<Any> }
+pub fn Stash.new(name: str, move args: StashArgs, move options: ResourceOptions) -> Stash needs { Engine } fails { Error } {
+    let res = register(Registration { r#type: "pulumi:index:Stash", name: name.clone(), inputs: [entry("input", args.input.raw.clone())], options: move options })?
+    Stash { id: res.id.clone(), urn: text(res.urn), input: res.get("input"), output: res.get("output"), res }
+}

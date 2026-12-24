@@ -1,0 +1,5 @@
+{
+  "pulumi": "/ROOT/artifacts/pulumi-0.1.0",
+  "pulumi_extbase": "/ROOT/artifacts/pulumi_extbase-45.0.0",
+  "pulumi_myext": "/ROOT/artifacts/pulumi_myext-2.0.0"
+}

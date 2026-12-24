@@ -1,0 +1,27 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a_number: pulumi.Output<f64> = pulumi.config("aNumber", "number")?.cast()
+    pulumi.export("theNumber", pulumi.add(a_number, pulumi.number(1.25)))
+    let optional_number: pulumi.Output<f64> = pulumi.config_or("optionalNumber", "number", pulumi.number(41.5))?.cast()
+    pulumi.export("defaultNumber", pulumi.add(optional_number, pulumi.number(1.2)))
+    let an_int: pulumi.Output<i64> = pulumi.config("anInt", "number")?.cast()
+    pulumi.export("theInteger", pulumi.add(an_int, pulumi.integer(4)))
+    let optional_int: pulumi.Output<i64> = pulumi.config_or("optionalInt", "number", pulumi.integer(1))?.cast()
+    pulumi.export("defaultInteger", pulumi.add(optional_int, pulumi.integer(2)))
+    let a_string: pulumi.Output<str> = pulumi.config("aString", "string")?.cast()
+    pulumi.export("theString", pulumi.interpolate([a_string.any(), pulumi.text(" World").any()]))
+    let optional_string: pulumi.Output<str> = pulumi.config_or("optionalString", "string", pulumi.text("defaultStringValue"))?.cast()
+    pulumi.export("defaultString", optional_string)
+    let a_bool: pulumi.Output<bool> = pulumi.config("aBool", "bool")?.cast()
+    pulumi.export("theBool", pulumi.and(pulumi.not(a_bool), pulumi.boolean(true)))
+    let optional_bool: pulumi.Output<bool> = pulumi.config_or("optionalBool", "bool", pulumi.boolean(false))?.cast()
+    pulumi.export("defaultBool", optional_bool)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

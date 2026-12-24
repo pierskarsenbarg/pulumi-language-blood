@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let component1 = pulumi_component.ComponentCallable.new("component1", .{ value: pulumi.text("bar") }, .{})?
+    pulumi.export("from_identity", component1.identity()?.get("result"))
+    pulumi.export("from_prefixed", component1.prefixed(.{ prefix: pulumi.text("foo-") })?.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

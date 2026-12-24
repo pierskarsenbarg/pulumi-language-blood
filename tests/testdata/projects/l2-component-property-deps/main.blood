@@ -1,0 +1,23 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let custom1 = pulumi_component_property_deps.Custom.new("custom1", .{ value: pulumi.text("hello") }, .{})?
+    let custom2 = pulumi_component_property_deps.Custom.new("custom2", .{ value: pulumi.text("world") }, .{})?
+    let component1 = pulumi_component_property_deps.Component.new("component1", .{
+        resource: custom1.out(),
+        resource_list: pulumi.list<pulumi_component_property_deps.Custom>([custom1.out(), custom2.out()]),
+        resource_map: pulumi.map<pulumi_component_property_deps.Custom>([("one", custom1.out()), ("two", custom2.out())]),
+    }, .{})?
+    pulumi.export("propertyDepsFromCall", component1.refs(.{
+        resource: custom1.out(),
+        resource_list: pulumi.list<pulumi_component_property_deps.Custom>([custom1.out(), custom2.out()]),
+        resource_map: pulumi.map<pulumi_component_property_deps.Custom>([("one", custom1.out()), ("two", custom2.out())]),
+    })?.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

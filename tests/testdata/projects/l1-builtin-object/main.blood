@@ -1,0 +1,27 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a_map: pulumi.Output<Map<str, str>> = pulumi.config("aMap", "object")?.cast()
+    pulumi.export("entriesOutput", pulumi.entries(a_map))
+    pulumi.export("lookupOutput", pulumi.lookup_or(a_map, pulumi.text("keyPresent"), pulumi.text("default")))
+    pulumi.export("lookupOutputDefault", pulumi.lookup_or(a_map, pulumi.text("keyMissing"), pulumi.text("default")))
+    pulumi.export("lookupLiteral", pulumi.lookup_or(pulumi.object([("a", pulumi.integer(1).any()), ("b", pulumi.integer(2).any())]), pulumi.text("c"), pulumi.integer(3)))
+    pulumi.export("lookupLiteralMismatchedType", pulumi.lookup_or(pulumi.object([("a", pulumi.integer(1).any()), ("b", pulumi.integer(2).any())]), pulumi.text("c"), pulumi.boolean(true)))
+    pulumi.export("deprecatedTwoArgumentLookup", pulumi.object([("a", pulumi.integer(1).any()), ("b", pulumi.integer(2).any())]).index(pulumi.text("a")))
+    let alternative_names: pulumi.Output<pulumi.Any> = pulumi.config_or("alternativeNames", "any", pulumi.empty_object())?
+    let source = pulumi.entries(alternative_names)
+    let built: Vec<pulumi.Output<pulumi.Any>> = []
+    for item in source.each() {
+        built.push(item.value.get("value"))
+    }
+    pulumi.export("names", pulumi.gather(source, move built))
+    pulumi.export("lengthOutput", pulumi.length(a_map))
+    pulumi.export("lengthDynamicOutput", pulumi.length(alternative_names))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

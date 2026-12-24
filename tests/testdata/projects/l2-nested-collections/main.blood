@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let foo = pulumi_nestedcollections.Foo.new("foo", .{}, .{})?
+    pulumi.export("secondProp", foo.condition_sets.at(0).at(0).at(1).get("prop"))
+    pulumi.export("leaf", foo.private_endpoint.get("outer").get("inner").get("leaf"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

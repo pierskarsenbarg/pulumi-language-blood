@@ -1,0 +1,49 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let names: pulumi.Output<Vec<pulumi.Any>> = pulumi.array([pulumi.text("alpha").any(), pulumi.text("beta").any(), pulumi.text("gamma").any()])
+    let tags: pulumi.Output<pulumi.Any> = pulumi.object([("Environment", pulumi.text("production").any()), ("Team", pulumi.text("infra").any())])
+    let source = names.clone()
+    let built: Vec<pulumi.Output<pulumi.Any>> = []
+    for item in source.each() {
+        built.push(pulumi.interpolate([pulumi.text("prefix-").any(), item.value.clone()]).any())
+    }
+    pulumi.export("prefixed", pulumi.gather(source, move built))
+    let source2 = names.clone()
+    let built2: Vec<pulumi.Output<pulumi.Any>> = []
+    for item2 in source2.each() {
+        if pulumi.ne(item2.value, pulumi.text("beta")).truthy() { built2.push(item2.value.clone()) }
+    }
+    pulumi.export("filtered", pulumi.gather(source2, move built2))
+    let source3 = names.clone()
+    let built3: Vec<pulumi.Output<pulumi.Any>> = []
+    for item3 in source3.each() {
+        built3.push(pulumi.interpolate([item3.key.clone(), pulumi.text(":").any(), item3.value.clone()]).any())
+    }
+    pulumi.export("indexed", pulumi.gather(source3, move built3))
+    let source4 = tags.clone()
+    let built4: Vec<pulumi.Output<pulumi.Any>> = []
+    for item4 in source4.each() {
+        built4.push(pulumi.interpolate([item4.key.clone(), pulumi.text("=").any(), item4.value.clone()]).any())
+    }
+    pulumi.export("tagList", pulumi.gather(source4, move built4))
+    let source5 = names.clone()
+    let built5: Vec<(pulumi.Output<pulumi.Any>, pulumi.Output<pulumi.Any>)> = []
+    for item5 in source5.each() {
+        built5.push((item5.value.clone(), pulumi.interpolate([pulumi.text("prefix-").any(), item5.value.clone()]).any()))
+    }
+    pulumi.export("prefixedMap", pulumi.gather_map(source5, move built5))
+    let source6 = tags.clone()
+    let built6: Vec<(pulumi.Output<pulumi.Any>, pulumi.Output<pulumi.Any>)> = []
+    for item6 in source6.each() {
+        if pulumi.ne(item6.key, pulumi.text("Team")).truthy() { built6.push((item6.key.clone(), item6.value.clone())) }
+    }
+    pulumi.export("filteredTags", pulumi.gather_map(source6, move built6))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

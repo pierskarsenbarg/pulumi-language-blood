@@ -1,0 +1,5 @@
+{
+  "pulumi": "/ROOT/artifacts/pulumi-0.1.0",
+  "pulumi_fail_on_create": "/ROOT/artifacts/pulumi_fail_on_create-4.0.0",
+  "pulumi_read": "/ROOT/artifacts/pulumi_read-39.0.0"
+}

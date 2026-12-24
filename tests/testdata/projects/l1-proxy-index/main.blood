@@ -1,0 +1,23 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let an_object: pulumi.Output<pulumi.Any> = pulumi.config("anObject", "object")?
+    let any_object: pulumi.Output<pulumi.Any> = pulumi.config("anyObject", "any")?
+    let l: pulumi.Output<Vec<pulumi.Any>> = pulumi.array([pulumi.integer(1).any()]).secret()
+    let m: pulumi.Output<pulumi.Any> = pulumi.object([("key", pulumi.boolean(true).any())]).secret()
+    let c: pulumi.Output<pulumi.Any> = an_object.secret()
+    let o: pulumi.Output<pulumi.Any> = pulumi.object([("property", pulumi.text("value").any())]).secret()
+    let a: pulumi.Output<pulumi.Any> = any_object.secret()
+    pulumi.export("l", l.at(0))
+    pulumi.export("m", m.get("key"))
+    pulumi.export("c", c.get("property"))
+    pulumi.export("o", o.get("property"))
+    pulumi.export("a", a.get("property"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

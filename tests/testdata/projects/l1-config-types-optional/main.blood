@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let names: pulumi.Output<Vec<str>> = pulumi.config_or("names", "object", pulumi.list<str>([pulumi.null().cast(), pulumi.text("hello"), pulumi.null().cast()]))?.cast()
+    pulumi.export("namesLength", pulumi.length(names))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let aresource = pulumi_simple.Resource.new("aresource", .{ value: pulumi.boolean(true) }, .{})?
+    let other = pulumi_simple.Resource.new("other", .{ value: pulumi.boolean(true) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

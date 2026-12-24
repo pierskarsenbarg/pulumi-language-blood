@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prov = pulumi_goodbye.GoodbyeResource.new("prov", .{ text: .Some(pulumi.text("World")) }, .{})?
+    let res = pulumi_goodbye.Goodbye.new("res", .{}, .{ provider: .Some(prov.res.clone()) })?
+    pulumi.export("parameterValue", res.parameter_value)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

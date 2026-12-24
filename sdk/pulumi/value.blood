@@ -1,0 +1,337 @@
+/// The dynamic value every [[Output]] carries, and its wire encoding.
+namespace pulumi
+
+/// A Pulumi property value. `Wrapped` marks a value (at any depth) as secret and/or as depending on
+/// resources, so secrets and dependencies survive being put in lists and objects.
+@derive(Eq, Show)
+pub enum Value {
+    Null,
+    /// Not known yet, which happens during a preview.
+    Unknown,
+    /// Came from a resource or function that failed. Anything registered with it is skipped.
+    Failed,
+    Bool(bool),
+    Number(f64),
+    Text(str),
+    List(Vec<Value>),
+    Object(Vec<Entry>),
+    /// An asset or archive: its signature and wire fields.
+    Asset(Vec<Entry>),
+    Ref { urn: str, id: Box<Value>, version: str, state: Vec<Entry> },
+    Wrapped { secret: bool, deps: Vec<str>, inner: Box<Value> },
+}
+
+@derive(Eq, Show)
+pub struct Entry { key: str, value: Value }
+
+pub const UNKNOWN_SENTINEL: str = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
+priv const SIG_KEY: str = "4dabf18193072939515e22adb298388d"
+priv const SIG_SECRET: str = "1b47061264138c4ac30d75fd1eb44270"
+priv const SIG_REF: str = "5cf8f73096256a8f31e491e813e4eb8e"
+priv const SIG_OUTPUT: str = "d0e6a833031e9bbcd3f4e8bde6ca49a4"
+priv const SIG_ASSET: str = "c44067f5952c0a294b673a41bacd8c17"
+priv const SIG_ARCHIVE: str = "0def7320c3a5731c473e5ecbe6d01bc7"
+
+pub fn entry(key: str, move value: Value) -> Entry { Entry { key: key.clone(), value: move value } }
+
+/// Adds secretness and dependencies to `v`, merging with a wrapper that's already there.
+pub fn Value.wrap(move v: Value, secret: bool, deps: Vec<str>) -> Value {
+    if !secret && deps.is_empty() { return move v }
+    match move v {
+        .Wrapped { secret: s, deps: d, inner } => {
+            let all: Vec<str> = d
+            for x in deps { if !all.contains(x) { all.push(x.clone()) } }
+            Value.Wrapped { secret: s || secret, deps: move all, inner }
+        },
+        other => Value.Wrapped { secret, deps: deps.clone(), inner: Box.new(move other) },
+    }
+}
+
+/// The value without its outer wrapper.
+pub fn Value.bare(v: Value) -> Value {
+    match v { .Wrapped { inner, .. } => inner.get(), _ => v.clone() }
+}
+
+pub fn Value.outer_secret(v: Value) -> bool { if v is .Wrapped { secret, .. } { secret } else { false } }
+
+pub fn Value.outer_deps(v: Value) -> Vec<str> { if v is .Wrapped { deps, .. } { deps.clone() } else { [] } }
+
+/// Applies `f` to the bare value and keeps the wrapper around the result.
+pub fn Value.through(v: Value, f: Value -> Value) -> Value {
+    match v.bare() {
+        .Unknown => v.clone(),
+        .Failed => v.clone(),
+        b => Value.wrap(f(b), v.outer_secret(), v.outer_deps()),
+    }
+}
+
+pub fn Value.has_unknown(v: Value) -> bool {
+    match v {
+        .Unknown => true,
+        .List(xs) => { for x in xs { if Value.has_unknown(x) { return true } }
+            false },
+        .Object(es) => { for e in es { if Value.has_unknown(e.value) { return true } }
+            false },
+        .Wrapped { inner, .. } => Value.has_unknown(inner.view()),
+        _ => false,
+    }
+}
+
+pub fn Value.has_failed(v: Value) -> bool {
+    match v {
+        .Failed => true,
+        .List(xs) => { for x in xs { if Value.has_failed(x) { return true } }
+            false },
+        .Object(es) => { for e in es { if Value.has_failed(e.value) { return true } }
+            false },
+        .Wrapped { inner, .. } => Value.has_failed(inner.view()),
+        _ => false,
+    }
+}
+
+pub fn Value.has_secret(v: Value) -> bool {
+    match v {
+        .List(xs) => { for x in xs { if Value.has_secret(x) { return true } }
+            false },
+        .Object(es) => { for e in es { if Value.has_secret(e.value) { return true } }
+            false },
+        .Wrapped { secret, inner, .. } => secret || Value.has_secret(inner.view()),
+        _ => false,
+    }
+}
+
+/// Every URN `v` depends on, at any depth.
+pub fn Value.collect_deps(v: Value, mut out: Vec<str>) {
+    match v {
+        .List(xs) => for x in xs { Value.collect_deps(x, mut out) },
+        .Object(es) => for e in es { Value.collect_deps(e.value, mut out) },
+        .Ref { urn, .. } => if !out.contains(urn) { out.push(urn.clone()) },
+        .Wrapped { deps, inner, .. } => {
+            for d in deps { if !out.contains(d) { out.push(d.clone()) } }
+            Value.collect_deps(inner.view(), mut out)
+        },
+        _ => (),
+    }
+}
+
+/// `v` with every wrapper removed.
+pub fn Value.strip(v: Value) -> Value {
+    match v {
+        .List(xs) => { let out: Vec<Value> = []
+            for x in xs { out.push(Value.strip(x)) }
+            Value.List(move out) },
+        .Object(es) => { let out: Vec<Entry> = []
+            for e in es { out.push(Entry { key: e.key.clone(), value: Value.strip(e.value) }) }
+            Value.Object(move out) },
+        .Wrapped { inner, .. } => Value.strip(inner.view()),
+        _ => v.clone(),
+    }
+}
+
+/// The value of `key`, or `.None` if `v` isn't an object or has no such key.
+pub fn Value.field(v: Value, key: str) -> Option<Value> {
+    match v {
+        .Object(es) => { for e in es { if e.key == key { return .Some(e.value.clone()) } }
+            .None },
+        .Ref { urn, id, state, .. } => {
+            if key == "urn" { return .Some(Value.Text(urn.clone())) }
+            if key == "id" { return .Some(id.get()) }
+            for e in state { if e.key == key { return .Some(e.value.clone()) } }
+            .None
+        },
+        _ => .None,
+    }
+}
+
+// ---- wire encoding ----
+
+priv fn pb_text(s: str) -> pulumi.pb.Value { pulumi.pb.Value { kind: .Some(.StringValue(s.clone())) } }
+
+priv fn pb_field(key: str, move value: pulumi.pb.Value) -> pulumi.pb.Struct_FieldsEntry {
+    pulumi.pb.Struct_FieldsEntry { key: key.clone(), value: .Some(move value) }
+}
+
+priv fn pb_object(move fields: Vec<pulumi.pb.Struct_FieldsEntry>) -> pulumi.pb.Value {
+    pulumi.pb.Value { kind: .Some(.StructValue(pulumi.pb.Struct { fields: move fields })) }
+}
+
+/// Encodes `v`. With `outputs`, dependencies are sent as output values instead of being dropped.
+pub fn Value.to_pb(v: Value, outputs: bool) -> pulumi.pb.Value {
+    match v {
+        .Null => pulumi.pb.Value { kind: .Some(.NullValue(.NullValue)) },
+        .Unknown => pb_text(UNKNOWN_SENTINEL),
+        .Failed => pb_text(UNKNOWN_SENTINEL),
+        .Bool(b) => pulumi.pb.Value { kind: .Some(.BoolValue(b)) },
+        .Number(n) => pulumi.pb.Value { kind: .Some(.NumberValue(n)) },
+        .Text(s) => pb_text(s),
+        .List(xs) => {
+            let out: Vec<pulumi.pb.Value> = []
+            for x in xs { out.push(Value.to_pb(x, outputs)) }
+            pulumi.pb.Value { kind: .Some(.ListValue(pulumi.pb.ListValue { values: move out })) }
+        },
+        .Object(es) => pb_object(entries_to_pb(es, outputs)),
+        .Asset(es) => pb_object(entries_to_pb(es, outputs)),
+        .Ref { urn, id, version, .. } => {
+            let fs: Vec<pulumi.pb.Struct_FieldsEntry> = [pb_field(SIG_KEY, pb_text(SIG_REF)), pb_field("urn", pb_text(urn))]
+            match id.view() {
+                .Null => (),
+                .Unknown => fs.push(pb_field("id", pb_text(""))),
+                other => fs.push(pb_field("id", Value.to_pb(other, false))),
+            }
+            if !version.is_empty() { fs.push(pb_field("packageVersion", pb_text(version))) }
+            pb_object(move fs)
+        },
+        .Wrapped { secret, deps, inner } => {
+            let known = !(inner.view() is .Unknown)
+            if outputs && !deps.is_empty() {
+                let ds: Vec<pulumi.pb.Value> = []
+                for d in deps { ds.push(pb_text(d)) }
+                let fs: Vec<pulumi.pb.Struct_FieldsEntry> = [
+                    pb_field(SIG_KEY, pb_text(SIG_OUTPUT)),
+                    pb_field("secret", pulumi.pb.Value { kind: .Some(.BoolValue(secret)) }),
+                    pb_field("dependencies", pulumi.pb.Value { kind: .Some(.ListValue(pulumi.pb.ListValue { values: move ds })) }),
+                ]
+                if known { fs.push(pb_field("value", Value.to_pb(inner.view(), outputs))) }
+                pb_object(move fs)
+            } else if secret {
+                pb_object([pb_field(SIG_KEY, pb_text(SIG_SECRET)), pb_field("value", Value.to_pb(inner.view(), outputs))])
+            } else {
+                Value.to_pb(inner.view(), outputs)
+            }
+        },
+    }
+}
+
+pub fn entries_to_pb(es: Vec<Entry>, outputs: bool) -> Vec<pulumi.pb.Struct_FieldsEntry> {
+    let out: Vec<pulumi.pb.Struct_FieldsEntry> = []
+    for e in es { out.push(pb_field(e.key, Value.to_pb(e.value, outputs))) }
+    out
+}
+
+pub fn Value.from_pb(p: pulumi.pb.Value) -> Value {
+    match p.kind {
+        .None => Value.Null,
+        .Some(.NullValue(_)) => Value.Null,
+        .Some(.NumberValue(n)) => Value.Number(n),
+        .Some(.StringValue(s)) => if s == UNKNOWN_SENTINEL { Value.Unknown } else { Value.Text(s.clone()) },
+        .Some(.BoolValue(b)) => Value.Bool(b),
+        .Some(.ListValue(l)) => {
+            let out: Vec<Value> = []
+            for x in l.values { out.push(Value.from_pb(x)) }
+            Value.List(move out)
+        },
+        .Some(.StructValue(s)) => object_from_pb(entries_from_pb(s)),
+    }
+}
+
+pub fn entries_from_pb(s: pulumi.pb.Struct) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    for f in s.fields {
+        if f.value is .Some(v) { out.push(Entry { key: f.key.clone(), value: Value.from_pb(v) }) }
+    }
+    out
+}
+
+priv fn text_of(v: Option<Value>) -> str { if v is .Some(.Text(s)) { s.clone() } else { "" } }
+
+priv fn object_from_pb(move es: Vec<Entry>) -> Value {
+    let o = Value.Object(move es)
+    let sig = text_of(o.field(SIG_KEY))
+    if sig.is_empty() { return move o }
+    if sig == SIG_SECRET { return Value.wrap(o.field("value") ?? Value.Null, true, []) }
+    if sig == SIG_REF {
+        let id: Value = o.field("id") ?? Value.Null
+        if id == Value.Text("") { id = Value.Unknown }
+        return Value.Ref { urn: text_of(o.field("urn")), id: Box.new(move id), version: text_of(o.field("packageVersion")), state: [] }
+    }
+    if sig == SIG_OUTPUT {
+        let deps: Vec<str> = []
+        if o.field("dependencies") is .Some(.List(ds)) { for d in ds { if d is .Text(s) { deps.push(s.clone()) } } }
+        let secret = o.field("secret") is .Some(.Bool(true))
+        return Value.wrap(o.field("value") ?? Value.Unknown, secret, deps)
+    }
+    if sig == SIG_ASSET || sig == SIG_ARCHIVE {
+        if move o is .Object(fs) { return Value.Asset(move fs) }
+        return Value.Null
+    }
+    move o
+}
+
+// ---- text ----
+
+/// How `n` reads in a string: `3`, not `3.0`.
+pub fn number_text(n: f64) -> str { std.json.encode(n) }
+
+priv fn put_json(v: Value, mut out: std.bytes.Bytes) {
+    match v {
+        .Null => out.push_str("null"),
+        .Unknown => out.push_str("null"),
+        .Failed => out.push_str("null"),
+        .Bool(b) => out.push_str(if b { "true" } else { "false" }),
+        .Number(n) => out.push_str(number_text(n)),
+        .Text(s) => std.json.push_str(mut out, s),
+        .List(xs) => {
+            out.push_str("[")
+            let first = true
+            for x in xs {
+                if !first { out.push_str(",") }
+                first = false
+                put_json(x, mut out)
+            }
+            out.push_str("]")
+        },
+        .Object(es) => {
+            // Sorted, so the text doesn't change with the order the keys were written in.
+            let sorted = es.clone()
+            sorted.sort_by { (a: Entry, b: Entry) -> Ordering => a.key.cmp(b.key) }
+            put_json_entries(sorted, mut out)
+        },
+        .Asset(es) => put_json_entries(es, mut out),
+        .Ref { urn, id, .. } => if id.view() is .Text(s) { std.json.push_str(mut out, s) } else { std.json.push_str(mut out, urn) },
+        .Wrapped { inner, .. } => put_json(inner.view(), mut out),
+    }
+}
+
+priv fn put_json_entries(es: Vec<Entry>, mut out: std.bytes.Bytes) {
+    out.push_str("{")
+    let first = true
+    for e in es {
+        if !first { out.push_str(",") }
+        first = false
+        std.json.push_str(mut out, e.key)
+        out.push_str(":")
+        put_json(e.value, mut out)
+    }
+    out.push_str("}")
+}
+
+/// `v` as compact JSON with sorted keys. Secrets are written in the clear.
+pub fn Value.json(v: Value) -> str {
+    let b = std.bytes.Bytes.new()
+    put_json(v, mut b)
+    b.to_str() ?? ""
+}
+
+pub fn Value.from_json(j: std.json.Value) -> Value {
+    match j {
+        .Null => Value.Null,
+        .Bool { value } => Value.Bool(value),
+        .Number { .. } => Value.Number(j.as_f64() ?? 0.0),
+        .Str { value } => Value.Text(value.clone()),
+        .List { .. } => {
+            let out: Vec<Value> = []
+            let n = j.len()
+            for i in 0..n { if j.at_view(i) is .Some(x) { out.push(Value.from_json(x)) } }
+            Value.List(move out)
+        },
+        .Object { .. } => Value.Object(json_entries(j)),
+    }
+}
+
+priv fn json_entries(j: std.json.Value) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    if j is .Object { keys, values } {
+        for i in 0..keys.len() { out.push(Entry { key: keys[i].clone(), value: Value.from_json(values[i]) }) }
+    }
+    out
+}

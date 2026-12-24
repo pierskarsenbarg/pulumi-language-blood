@@ -1,0 +1,15 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let ref = pulumi.StackReference.new("ref", .{ name: .Some(pulumi.text("organization/other/dev").any()) }, .{})?
+    pulumi.export("plain", pulumi.stack_output(ref.res.clone(), pulumi.text("plain")))
+    pulumi.export("secret", pulumi.stack_output(ref.res.clone(), pulumi.text("secret")))
+    pulumi.export("secret_unsecret", pulumi.stack_output(ref.res.clone(), pulumi.text("secret")).unsecret())
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

@@ -1,0 +1,12 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    pulumi.export("rootDirectoryOutput", pulumi.text(pulumi.root_directory()))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

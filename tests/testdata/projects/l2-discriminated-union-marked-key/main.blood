@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let first = pulumi_discriminated_union_marked_key.Example.new("first", .{
+        union_in: pulumi.object([
+            ("discriminantKind", pulumi.text("variant2").any()),
+            ("field2", pulumi.text("known").any()),
+        ]),
+    }, .{})?
+    let second = pulumi_discriminated_union_marked_key.Example.new("second", .{ union_in: first.union_out.clone() }, .{})?
+    pulumi.export("out", second.union_out)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

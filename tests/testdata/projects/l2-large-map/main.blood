@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_large.Map_.new("res", .{ value: pulumi.text("leaf"), depth: pulumi.integer(300) }, .{})?
+    pulumi.export("output", res.value)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

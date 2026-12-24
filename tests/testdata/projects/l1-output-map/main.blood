@@ -1,0 +1,35 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    pulumi.export("empty", pulumi.empty_object())
+    pulumi.export("strings", pulumi.object([
+        ("greeting", pulumi.text("Hello, world!").any()),
+        ("farewell", pulumi.text("Goodbye, world!").any()),
+    ]))
+    pulumi.export("adversarialStrings", pulumi.object([
+        ("__type", pulumi.text("dunder type").any()),
+        ("__internal", pulumi.text("dunder internal").any()),
+        ("__provider", pulumi.text("dunder provider").any()),
+        ("__version", pulumi.text("dunder version").any()),
+        ("", pulumi.text("empty key").any()),
+        ("empty value", pulumi.text("").any()),
+        ("dunder value", pulumi.text("__dunder").any()),
+        ("Some $${common} \"characters\" 'that' need escaping: \\ (backslash), \t (tab), \u{1b} (escape), \u{7} (bell), \u{0} (null), \u{e0021} (tag space)", pulumi.text("Some $${common} \"characters\" 'that' need escaping: \\ (backslash), \t (tab), \u{1b} (escape), \u{7} (bell), \u{0} (null), \u{e0021} (tag space)").any()),
+    ]))
+    pulumi.export("numbers", pulumi.object([("1", pulumi.integer(1).any()), ("2", pulumi.integer(2).any())]))
+    pulumi.export("keys", pulumi.object([
+        ("my.key", pulumi.integer(1).any()),
+        ("my-key", pulumi.integer(2).any()),
+        ("my_key", pulumi.integer(3).any()),
+        ("MY_KEY", pulumi.integer(4).any()),
+        ("mykey", pulumi.integer(5).any()),
+        ("MYKEY", pulumi.integer(6).any()),
+    ]))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

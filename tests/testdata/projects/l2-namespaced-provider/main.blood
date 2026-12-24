@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let component_res = pulumi_component.ComponentCustomRefOutput.new("componentRes", .{ value: pulumi.text("foo-bar-baz") }, .{})?
+    let res = pulumi_namespaced.Resource.new("res", .{ value: pulumi.boolean(true), resource_ref: .Some(component_res.ref.clone()) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

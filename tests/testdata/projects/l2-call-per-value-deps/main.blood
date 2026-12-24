@@ -1,0 +1,16 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let c = pulumi_pick_call.Picker.new("c", .{ value: pulumi.text("c") }, .{})?
+    let pa = pulumi_simple_invoke.StringResource.new("pa", .{ text: pulumi.text("pa") }, .{})?
+    let pb = pulumi_simple_invoke.StringResource.new("pb", .{ text: pulumi.text("pb") }, .{})?
+    let both: pulumi.Output<pulumi_pick_call.PickerGetBothResult> = c.get_both(.{ a: pa.text.clone(), b: pb.text.clone() })?
+    let g = pulumi_simple_invoke.StringResource.new("g", .{ text: both.get("wrapper").get("a").cast() }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

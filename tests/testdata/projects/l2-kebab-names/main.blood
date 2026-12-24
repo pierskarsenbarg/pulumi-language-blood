@@ -1,0 +1,21 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let first = pulumi_kebab_names.kebab_module.SomeResource.new("first", .{
+        the_input: pulumi.boolean(true),
+        nested: pulumi_kebab_names.kebab_module.NestedInput { nested_value: pulumi.text("nested") }.out(),
+    }, .{})?
+    let second = pulumi_kebab_names.kebab_module.AnotherResource.new("second", .{ the_input: first.the_output.get("nested-output").cast() }, .{})?
+    pulumi.export("theOutput", first.the_output)
+    pulumi.export("invoked", pulumi_kebab_names.kebab_module.do_something(.{
+        the_input: pulumi.text("hello"),
+        nested: .Some(pulumi_kebab_names.kebab_module.DefaultsInput { value: pulumi.text("nested") }.out()),
+    }, .{})?.get("the-output"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

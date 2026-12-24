@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let my_stash = pulumi.Stash.new("myStash", .{ input: pulumi.text("ignored").any() }, .{})?
+    pulumi.export("stashInput", my_stash.input)
+    pulumi.export("stashOutput", my_stash.output)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let file_content: pulumi.Output<str> = pulumi.read_file(pulumi.text("testfile.txt"))?
+    let file_b64: pulumi.Output<str> = pulumi.file_base64(pulumi.text("testfile.txt"))?
+    let file_sha: pulumi.Output<str> = pulumi.file_base64_sha256(pulumi.text("testfile.txt"))?
+    pulumi.export("fileContent", file_content)
+    pulumi.export("fileB64", file_b64)
+    pulumi.export("fileSha", file_sha)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

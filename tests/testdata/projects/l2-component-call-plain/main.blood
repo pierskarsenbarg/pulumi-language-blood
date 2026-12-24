@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let configurer = pulumi_configurer.Configurer.new("configurer", .{ provider_config: pulumi.text("propagated") }, .{})?
+    let custom_from_plain_provider = pulumi_configurer.Custom.new("customFromPlainProvider", .{ value: pulumi.text("from-plain-provider") }, .{ provider: .Some(pulumi.resource_of(configurer.plain_provider()?)) })?
+    let custom_from_nested_plain_provider = pulumi_configurer.Custom.new("customFromNestedPlainProvider", .{ value: pulumi.text("from-nested-plain-provider") }, .{
+        provider: .Some(pulumi.resource_of(configurer.nested_plain_provider()?.get("provider"))),
+    })?
+    pulumi.export("plainValue", configurer.plain_value()?)
+    pulumi.export("nestedPlainValue", configurer.nested_plain_provider()?.get("value"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

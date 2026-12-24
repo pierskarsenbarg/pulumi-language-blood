@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let explicit = pulumi_component.Component.new("explicit", .{}, .{})?
+    let list = pulumi_component.ComponentCallable.new("list", .{ value: pulumi.text("value") }, .{ providers: [explicit.res.clone()] })?
+    let map = pulumi_component.ComponentCallable.new("map", .{ value: pulumi.text("value") }, .{ providers: [explicit.res.clone()] })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

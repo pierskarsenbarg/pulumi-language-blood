@@ -1,0 +1,8 @@
+Package {
+    name: "pulumi_component_property_deps"
+    version: "1.33.7"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "pulumi", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+    ]
+}

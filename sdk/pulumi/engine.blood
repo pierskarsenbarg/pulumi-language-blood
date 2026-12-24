@@ -1,0 +1,193 @@
+/// The connection to the Pulumi engine, as one service. Programs only need `needs { pulumi.Engine }`;
+/// tests can provide a layer of their own.
+namespace pulumi
+
+/// Everything a program asks of the engine.
+pub shareable service Engine {
+    fn setting(name: str) -> str;
+    fn config_value(key: str) -> Option<(str, bool)>;
+    fn read_file(path: str) -> Vec<u8> fails { Error };
+    fn has_feature(name: str) -> bool fails { Error };
+    fn register(req: pulumi.rpc.RegisterResourceRequest) -> pulumi.rpc.RegisterResourceResponse fails { Error };
+    fn read(req: pulumi.rpc.ReadResourceRequest) -> pulumi.rpc.ReadResourceResponse fails { Error };
+    fn exists(req: pulumi.rpc.ExistsResourceRequest) -> pulumi.rpc.ExistsResourceResponse fails { Error };
+    fn invoke(req: pulumi.rpc.ResourceInvokeRequest) -> pulumi.rpc.ResourceInvokeResponse fails { Error };
+    fn call(req: pulumi.rpc.ResourceCallRequest) -> pulumi.rpc.CallResponse fails { Error };
+    fn register_package(req: pulumi.rpc.RegisterPackageRequest) -> str fails { Error };
+    fn register_outputs(req: pulumi.rpc.RegisterResourceOutputsRequest) fails { Error };
+    fn wait_for_shutdown() fails { Error };
+    fn require_version(range: str) fails { Error };
+    fn log(severity: pulumi.rpc.LogSeverity, message: str, urn: str) fails { Error };
+    /// Records a resource so later `depends_on`s and functions can find its state and its children.
+    fn track(node: Tracked);
+    fn tracked(urn: str) -> Option<Tracked>;
+    fn children(urn: str) -> Vec<Tracked>;
+    /// The stack's URN, or `.None` before it's registered.
+    fn stack_urn() -> Option<str>;
+    fn set_stack_urn(urn: str);
+    fn add_export(move e: Entry);
+    fn exports() -> Vec<Entry>;
+}
+
+/// What the SDK remembers about a registered resource.
+@derive(Show)
+pub struct Tracked { urn: str, parent: str = "", custom: bool = true, remote: bool = false, pending: bool = false, failed: bool = false }
+
+priv struct State {
+    stack: Option<str> = .None,
+    exports: Vec<Entry> = [],
+    nodes: Vec<Tracked> = [],
+    packages: Vec<(str, str)> = [],
+    features: Option<Vec<str>> = .None,
+}
+
+priv fn find_package(ps: Vec<(str, str)>, key: str) -> str { for p in ps { if p.0 == key { return p.1.clone() } }
+    "" }
+
+priv fn find_node(ns: Vec<Tracked>, urn: str) -> Option<Tracked> { for n in ns { if n.urn == urn { return .Some(n.clone()) } }
+    .None }
+
+priv fn status_error(code: grpc.Code, message: str) -> Error {
+    // The engine stops answering once the deployment has failed or been cancelled.
+    if code is .Unavailable || code is .Cancelled || message.contains("shut down") || message.contains("shutting down") {
+        Error.Engine { message: message.clone() }
+    } else {
+        Error.Program { message: message.clone() }
+    }
+}
+
+priv fn dial(target: str) -> grpc.Channel
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { grpc.Status } {
+    let address = target.replace("tcp://", "")
+    let i = address.find(":") ?? 0
+    let port = (std.num.parse_u64(address[i + 1..address.len()]) ?? 0).to_u16()
+    let config = grpc.ChannelConfig.cleartext("127.0.0.1", port)?.with_private_ips().without_default_timeout()
+        .with_envelope_limits(grpc.EnvelopeLimits { max_recv_message_bytes: 419_430_400, max_send_message_bytes: 419_430_400 })
+        .with_queue_limits(64, 419_430_400)
+    provide { http.LiteralLookup } { grpc.Channel.open(move config)? }
+}
+
+priv fn options(token: str) -> grpc.CallOptions fails { grpc.Status } {
+    let o = grpc.CallOptions.default()
+    if token.is_empty() { return move o }
+    let m = grpc.Metadata.new()
+    m.append("authorization", "Bearer $token")?
+    o.with_metadata(move m)
+}
+
+/// Runs `f` on its own connection, so calls from different tasks don't wait for each other.
+priv fn monitor<R>(target: str, f: (mut pulumi.rpc.ResourceMonitorClient) -> Result<R, grpc.Status>) -> R
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { Error } {
+    let r: Result<R, grpc.Status> = try {
+        let c = pulumi.rpc.ResourceMonitorClient.new(dial(target)?)
+        let out = f(mut c)
+        pulumi.rpc.ResourceMonitorClient.close(move c)
+        move out
+    } catch { e => .Err(e) }
+    match move r {
+        .Ok(v) => move v,
+        .Err(e) => fail status_error(e.code, e.message),
+    }
+}
+
+priv fn engine_call<R>(target: str, f: (mut pulumi.rpc.EngineClient) -> Result<R, grpc.Status>) -> R
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { Error } {
+    let r: Result<R, grpc.Status> = try {
+        let c = pulumi.rpc.EngineClient.new(dial(target)?)
+        let out = f(mut c)
+        pulumi.rpc.EngineClient.close(move c)
+        move out
+    } catch { e => .Err(e) }
+    match move r {
+        .Ok(v) => move v,
+        .Err(e) => fail status_error(e.code, e.message),
+    }
+}
+
+priv fn new_package(target: str, token: str, req: pulumi.rpc.RegisterPackageRequest) -> pulumi.rpc.RegisterPackageResponse
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { Error } {
+    monitor(target, { mut c => try { .Ok(c.register_package_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+}
+
+/// What the language host passes in the environment. `main` reads it once.
+pub fn settings() -> Vec<(str, str)> needs { std.sys.Env } { std.sys.Env.vars() }
+
+priv fn var(vars: Vec<(str, str)>, name: str) -> str { for v in vars { if v.0 == name { return v.1.clone() } }
+    "" }
+
+priv fn or_text(s: str, fallback: str) -> str { if s.is_empty() { fallback.clone() } else { s.clone() } }
+
+/// The real engine, found through [[settings]].
+pub layer Live(vars: Vec<(str, str)>): Engine needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Fs } {
+    let state: std.sync.Mutex<State> = std.sync.Mutex.new(State {})
+    let target: str = var(vars, "PULUMI_MONITOR")
+    let engine: str = var(vars, "PULUMI_ENGINE")
+    let token: str = var(vars, "PULUMI_RPC_TOKEN")
+
+    fn setting(name: str) -> str { var(vars, name) }
+    fn config_value(key: str) -> Option<(str, bool)> {
+        let all = std.json.Value.parse(or_text(var(vars, "PULUMI_CONFIG"), "{}")) ?? std.json.Value.Null
+        let secret = std.json.Value.parse(or_text(var(vars, "PULUMI_CONFIG_SECRET_KEYS"), "[]")) ?? std.json.Value.Null
+        let is_secret = false
+        for i in 0..secret.len() { if secret.at_view(i) is .Some(k) { if (k.as_str() ?? "") == key { is_secret = true } } }
+        if all.get_view(key) is .Some(v) { .Some((v.as_str() ?? "", is_secret)) } else { .None }
+    }
+    fn read_file(path: str) -> Vec<u8> fails { Error } {
+        try { std.sys.Fs.read(path)? } catch { _ => fail Error.Program { message: "can't read the file '$path'" } }
+    }
+    fn has_feature(name: str) -> bool fails { Error } {
+        let cached: Option<Vec<str>> = state.with { mut s => s.features.clone() }
+        if cached is .Some(fs) { return fs.contains(name) }
+        let info = monitor(target, { mut c => try { .Ok(c.get_deployment_info_with(pulumi.pb.Empty {}, options(token)?)?) } catch { e => .Err(e) } })?
+        let names: Vec<str> = info.supportedFeatures.map { f => std.text.show(f) }
+        let found = names.contains("ResourceMonitorFeature.$name")
+        state.with { mut s => s.features = .Some(names.map { n => n.replace("ResourceMonitorFeature.", "") }) }
+        found
+    }
+    fn register(req: pulumi.rpc.RegisterResourceRequest) -> pulumi.rpc.RegisterResourceResponse fails { Error } {
+        monitor(target, { mut c => try { .Ok(c.register_resource_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn read(req: pulumi.rpc.ReadResourceRequest) -> pulumi.rpc.ReadResourceResponse fails { Error } {
+        monitor(target, { mut c => try { .Ok(c.read_resource_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn exists(req: pulumi.rpc.ExistsResourceRequest) -> pulumi.rpc.ExistsResourceResponse fails { Error } {
+        monitor(target, { mut c => try { .Ok(c.exists_resource_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn invoke(req: pulumi.rpc.ResourceInvokeRequest) -> pulumi.rpc.ResourceInvokeResponse fails { Error } {
+        monitor(target, { mut c => try { .Ok(c.invoke_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn call(req: pulumi.rpc.ResourceCallRequest) -> pulumi.rpc.CallResponse fails { Error } {
+        monitor(target, { mut c => try { .Ok(c.call_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn register_package(req: pulumi.rpc.RegisterPackageRequest) -> str fails { Error } {
+        let key = std.text.show(req)
+        let known = state.with { mut s => find_package(s.packages, key) }
+        if !known.is_empty() { return known }
+        let r: pulumi.rpc.RegisterPackageResponse = new_package(target, token, req)?
+        state.with { mut s => s.packages.push((key.clone(), r.r#ref.clone())) }
+        r.r#ref.clone()
+    }
+    fn register_outputs(req: pulumi.rpc.RegisterResourceOutputsRequest) fails { Error } {
+        let _ = monitor(target, { mut c => try { .Ok(c.register_resource_outputs_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn wait_for_shutdown() fails { Error } {
+        let _ = monitor(target, { mut c => try { .Ok(c.signal_and_wait_for_shutdown_with(pulumi.pb.Empty {}, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn require_version(range: str) fails { Error } {
+        let req = pulumi.rpc.RequirePulumiVersionRequest { pulumi_version_range: range.clone() }
+        let _ = engine_call(engine, { mut c => try { .Ok(c.require_pulumi_version_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn log(severity: pulumi.rpc.LogSeverity, message: str, urn: str) fails { Error } {
+        let req = pulumi.rpc.LogRequest { severity: severity.clone(), message: message.clone(), urn: urn.clone() }
+        let _ = engine_call(engine, { mut c => try { .Ok(c.log_with(req, options(token)?)?) } catch { e => .Err(e) } })?
+    }
+    fn track(node: Tracked) { state.with { mut s => s.nodes.push(node.clone()) } }
+    fn tracked(urn: str) -> Option<Tracked> {
+        state.with { mut s => find_node(s.nodes, urn) }
+    }
+    fn children(urn: str) -> Vec<Tracked> { state.with { mut s => s.nodes.filter { n => n.parent == urn } } }
+    fn stack_urn() -> Option<str> { state.with { mut s => s.stack.clone() } }
+    fn set_stack_urn(urn: str) { state.with { mut s => s.stack = .Some(urn.clone()) } }
+    fn add_export(move e: Entry) { state.with { mut s => put_entry(mut s.exports, e.clone()) } }
+    fn exports() -> Vec<Entry> { state.with { mut s => s.exports.clone() } }
+}

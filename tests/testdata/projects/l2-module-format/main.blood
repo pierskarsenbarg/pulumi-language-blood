@@ -1,0 +1,39 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res1 = pulumi_module_format.mod.Resource.new("res1", .{
+        text: pulumi_module_format.concat_world(.{ value: pulumi.text("hello") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out1", res1.call(.{ input: pulumi.text("x") })?.get("output"))
+    let res2 = pulumi_module_format.mod.Resource.new("res2", .{
+        text: pulumi_module_format.concat_world(.{ value: pulumi.text("goodbye") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out2", res2.call(.{ input: pulumi.text("xx") })?.get("output"))
+    let res3 = pulumi_module_format.mod.nested.Resource.new("res3", .{
+        text: pulumi_module_format.concat_world(.{ value: pulumi.text("hello") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out3", res3.call(.{ input: pulumi.text("x") })?.get("output"))
+    let res4 = pulumi_module_format.mod.nested.Resource.new("res4", .{
+        text: pulumi_module_format.concat_world(.{ value: pulumi.text("goodbye") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out4", res4.call(.{ input: pulumi.text("xx") })?.get("output"))
+    let res5 = pulumi_module_format.Resource.new("res5", .{
+        text: pulumi_module_format.concat_world(.{ value: pulumi.text("bonjour") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out5", res5.call(.{ input: pulumi.text("x") })?.get("output"))
+    let res6 = pulumi_module_format.Resource.new("res6", .{
+        text: pulumi_module_format.concat_world(.{ value: pulumi.text("youkoso") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out6", res6.call(.{ input: pulumi.text("xx") })?.get("output"))
+    let res7 = pulumi_module_format.Resource.new("res7", .{
+        text: pulumi_module_format.concat_world(.{ value: pulumi.text("guten tag") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out7", res7.call(.{ input: pulumi.text("xxx") })?.get("output"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

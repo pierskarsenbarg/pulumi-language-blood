@@ -1,0 +1,20 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a_list: pulumi.Output<Vec<str>> = pulumi.config("aList", "object")?.cast()
+    let single_or_none_list: pulumi.Output<Vec<str>> = pulumi.config("singleOrNoneList", "object")?.cast()
+    let a_string: pulumi.Output<str> = pulumi.config("aString", "string")?.cast()
+    pulumi.export("elementOutput1", pulumi.element(a_list, pulumi.integer(1)))
+    pulumi.export("elementOutput2", pulumi.element(a_list, pulumi.integer(2)))
+    pulumi.export("joinOutput", pulumi.join(pulumi.text("|"), a_list))
+    pulumi.export("lengthOutput", pulumi.length(a_list))
+    pulumi.export("splitOutput", pulumi.split(pulumi.text("-"), a_string))
+    pulumi.export("singleOrNoneOutput", pulumi.array([pulumi.single_or_none(single_or_none_list)?]))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

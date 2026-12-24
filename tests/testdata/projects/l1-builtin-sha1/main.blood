@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let input: pulumi.Output<str> = pulumi.config("input", "string")?.cast()
+    let hash: pulumi.Output<str> = pulumi.sha1(input)
+    pulumi.export("hash", hash)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

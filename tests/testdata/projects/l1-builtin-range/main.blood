@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let from_: pulumi.Output<i64> = pulumi.config("from", "number")?.cast()
+    let to: pulumi.Output<i64> = pulumi.config("to", "number")?.cast()
+    pulumi.export("rangeTo", pulumi.range(pulumi.integer(0), to))
+    pulumi.export("rangeFromTo", pulumi.range(from_, to))
+    pulumi.export("literalTo", pulumi.range(pulumi.integer(0), pulumi.integer(3)))
+    pulumi.export("literalFromTo", pulumi.range(pulumi.integer(2), pulumi.integer(5)))
+    pulumi.export("literalEmpty", pulumi.range(pulumi.integer(3), pulumi.integer(3)))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

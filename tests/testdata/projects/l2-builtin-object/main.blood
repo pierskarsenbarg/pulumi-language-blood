@@ -1,0 +1,20 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_output.ComplexResource.new("res", .{ value: pulumi.number(1.0) }, .{})?
+    pulumi.export("entriesOutput", pulumi.entries(res.output_map))
+    pulumi.export("lookupOutput", pulumi.lookup_or(res.output_map, pulumi.text("x"), pulumi.text("default")))
+    pulumi.export("lookupOutputDefault", pulumi.lookup_or(res.output_map, pulumi.text("y"), pulumi.text("default")))
+    pulumi.export("entriesObjectOutput", pulumi.entries(res.output_object))
+    pulumi.export("lookupObjectOutput", pulumi.lookup_or(res.output_object, pulumi.text("output"), pulumi.text("default")))
+    pulumi.export("lookupObjectOutputDefault", pulumi.lookup_or(res.output_object, pulumi.text("missing"), pulumi.text("default")))
+    pulumi.export("lengthOutput", pulumi.length(res.output_map))
+    pulumi.export("lengthObjectOutput", pulumi.length(res.output_object))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

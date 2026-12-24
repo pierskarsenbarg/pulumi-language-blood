@@ -1,0 +1,36 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let callable = pulumi_component.ComponentCallable.new("callable", .{ value: pulumi.text("unused") }, .{})?
+    pulumi.export("invokeResult", pulumi_simple_invoke.echo_map(.{
+        string_map: pulumi.map<str>([
+            ("my key", pulumi.text("one")),
+            ("my.key", pulumi.text("two")),
+            ("my-key", pulumi.text("three")),
+            ("my_key", pulumi.text("four")),
+            ("MY_KEY", pulumi.text("five")),
+            ("myKey", pulumi.text("six")),
+            ("__type", pulumi.text("seven")),
+            ("__internal", pulumi.text("eight")),
+        ]),
+    }, .{})?.get("stringMap"))
+    pulumi.export("callResult", callable.echo_map(.{
+        string_map: pulumi.map<str>([
+            ("my key", pulumi.text("one")),
+            ("my.key", pulumi.text("two")),
+            ("my-key", pulumi.text("three")),
+            ("my_key", pulumi.text("four")),
+            ("MY_KEY", pulumi.text("five")),
+            ("myKey", pulumi.text("six")),
+            ("__type", pulumi.text("seven")),
+            ("__internal", pulumi.text("eight")),
+        ]),
+    })?.get("stringMap"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

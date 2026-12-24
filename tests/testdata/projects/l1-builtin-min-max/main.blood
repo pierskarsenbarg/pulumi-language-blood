@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a: pulumi.Output<f64> = pulumi.config("a", "number")?.cast()
+    let b: pulumi.Output<f64> = pulumi.config("b", "number")?.cast()
+    let c: pulumi.Output<i64> = pulumi.config("c", "number")?.cast()
+    let d: pulumi.Output<i64> = pulumi.config("d", "number")?.cast()
+    pulumi.export("maxResult", pulumi.max(pulumi.array([a.any(), b.any()])))
+    pulumi.export("minResult", pulumi.min(pulumi.array([a.any(), b.any()])))
+    pulumi.export("intMaxResult", pulumi.max(pulumi.array([c.any(), d.any()])))
+    pulumi.export("intMinResult", pulumi.min(pulumi.array([c.any(), d.any()])))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

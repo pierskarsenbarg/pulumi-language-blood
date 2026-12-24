@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let failing = pulumi_read.Resource.get("failing", pulumi.text("existing-id"), .{ lookup: .Some(pulumi.text("fail")) }, .{})?
+    pulumi.export("failingValue", failing.value)
+    pulumi.export("failingLookup", failing.lookup)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

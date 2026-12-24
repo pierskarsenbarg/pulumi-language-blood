@@ -1,0 +1,28 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a_map: pulumi.Output<Map<str, i64>> = pulumi.config("aMap", "object")?.cast()
+    pulumi.export("theMap", pulumi.object([
+        ("a", pulumi.add(a_map.get("a"), pulumi.integer(1))),
+        ("b", pulumi.add(a_map.get("b"), pulumi.integer(1))),
+    ]))
+    let an_object: pulumi.Output<pulumi.Any> = pulumi.config("anObject", "object")?
+    pulumi.export("theObject", an_object.get("prop").at(0))
+    let any_object: pulumi.Output<pulumi.Any> = pulumi.config("anyObject", "any")?
+    pulumi.export("theThing", pulumi.add(any_object.get("a"), any_object.get("b")))
+    let optional_untyped_object: pulumi.Output<pulumi.Any> = pulumi.config_or("optionalUntypedObject", "any", pulumi.object([("key", pulumi.text("value").any())]))?
+    pulumi.export("defaultUntypedObject", optional_untyped_object)
+    let optional_list: pulumi.Output<Vec<str>> = pulumi.config_or("optionalList", "object", pulumi.null())?.cast()
+    let optional_map: pulumi.Output<Map<str, str>> = pulumi.config_or("optionalMap", "object", pulumi.null())?.cast()
+    let optional_object: pulumi.Output<pulumi.Any> = pulumi.config_or("optionalObject", "object", pulumi.null())?
+    pulumi.export("optionalList", pulumi.choose(pulumi.eq(optional_list, pulumi.null()), pulumi.text("null"), pulumi.to_json(optional_list)))
+    pulumi.export("optionalMap", pulumi.choose(pulumi.eq(optional_map, pulumi.null()), pulumi.text("null"), pulumi.to_json(optional_map)))
+    pulumi.export("optionalObject", pulumi.choose(pulumi.eq(optional_object, pulumi.null()), pulumi.text("null"), pulumi.to_json(optional_object)))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

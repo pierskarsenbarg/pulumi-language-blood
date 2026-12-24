@@ -1,0 +1,312 @@
+/// Registering and reading resources.
+namespace pulumi
+
+/// A registered resource, whatever its type. Generated resources have one as their `res` field.
+@derive(Show)
+pub struct Resource {
+    urn: str = "",
+    id: Output<str> = Output { raw: .Null },
+    r#type: str = "",
+    name: str = "",
+    custom: bool = true,
+    /// The version of the package it came from.
+    version: str = "",
+    /// Providers its children use, by package.
+    providers: Vec<(str, str)> = [],
+    /// The provider it was registered with, as `urn::id`.
+    provider: str = "",
+    protect: Option<bool> = .None,
+    /// Its outputs, for reading through references to it.
+    state: Vec<Entry> = [],
+    failed: bool = false,
+    /// Whether the engine skipped it, so what it didn't say is unknown even outside a preview.
+    skipped: bool = false,
+}
+
+/// A reference to the resource, to pass as an argument.
+pub fn Resource.output(r: Resource) -> Output<Any> {
+    if r.failed { return Output { raw: .Failed } }
+    let id: Value = if r.custom { r.id.raw.strip() } else { Value.Null }
+    Output { raw: Value.wrap(Value.Ref { urn: r.urn.clone(), id: Box.new(move id), version: r.version.clone(), state: r.state.clone() }, false, [r.urn.clone()]) }
+}
+
+/// How a provider is referred to when it's used: `urn::id`.
+pub fn Resource.provider_ref(r: Resource) -> str {
+    let id = match r.id.raw.bare() { .Text(s) => s, _ => UNKNOWN_SENTINEL.clone() }
+    "${r.urn}::$id"
+}
+
+/// The package a provider resource is for, or `""`.
+pub fn Resource.provider_package(r: Resource) -> str {
+    if r.r#type.starts_with("pulumi:providers:") { r.r#type.replace("pulumi:providers:", "") } else { "" }
+}
+
+/// Another name this resource had. Leave out what hasn't changed.
+pub struct Alias { urn: str = "", name: str = "", r#type: str = "", stack: str = "", project: str = "", parent_urn: str = "", no_parent: bool = false }
+
+pub struct Timeouts { create: str = "", update: str = "", delete: str = "", read: str = "" }
+
+pub struct ResourceOptions {
+    parent: Option<Resource> = .None,
+    provider: Option<Resource> = .None,
+    providers: Vec<Resource> = [],
+    depends_on: Vec<Output<Any>> = [],
+    protect: Option<bool> = .None,
+    retain_on_delete: Option<bool> = .None,
+    ignore_changes: Vec<str> = [],
+    hide_diffs: Vec<str> = [],
+    replace_on_changes: Vec<str> = [],
+    delete_before_replace: Option<bool> = .None,
+    additional_secret_outputs: Vec<str> = [],
+    aliases: Vec<Alias> = [],
+    timeouts: Option<Timeouts> = .None,
+    import_id: str = "",
+    version: str = "",
+    plugin_download_url: str = "",
+    deleted_with: Option<Output<Any>> = .None,
+    replace_with: Vec<Output<Any>> = [],
+    replacement_trigger: Option<Output<Any>> = .None,
+    env_var_mappings: Vec<(str, str)> = [],
+}
+
+/// Which plugin provides a type. Generated SDKs fill this in.
+pub struct Package {
+    name: str = "",
+    version: str = "",
+    download_url: str = "",
+    /// For a parameterized package: the plugin it's built on, and its parameter in base64.
+    base_name: str = "",
+    base_version: str = "",
+    parameter: str = "",
+    /// Whether the parameter extends the base plugin instead of replacing it.
+    extension: bool = false,
+}
+
+/// A resource's registration, as generated code asks for it.
+pub struct Registration {
+    r#type: str,
+    name: str,
+    custom: bool = true,
+    remote: bool = false,
+    inputs: Vec<Entry> = [],
+    package: Package = Package {},
+    options: ResourceOptions = ResourceOptions {},
+}
+
+priv fn package_ref(p: Package) -> str needs { Engine } fails { Error } {
+    if p.base_name.is_empty() { return "" }
+    let value = try { std.enc.base64_decode_vec(p.parameter, .Standard)? } catch { _ => [] }
+    let param = pulumi.rpc.Parameterization { name: p.name.clone(), version: p.version.clone(), value: move value }
+    let req = pulumi.rpc.RegisterPackageRequest { name: p.base_name.clone(), version: p.base_version.clone(), download_url: p.download_url.clone() }
+    if p.extension { req.extension = .Some(move param) } else { req.parameterization = .Some(move param) }
+    Engine.register_package(req)?
+}
+
+/// Splits a `package:module:Name` token's package off.
+priv fn token_package(token: str) -> str { let i = token.find(":") ?? token.len()
+    token[0..i].clone() }
+
+/// The custom resources to wait for when waiting for `urn`: itself, or a component's children.
+priv fn expand(urn: str, mut out: Vec<str>) needs { Engine } {
+    if out.contains(urn) { return }
+    match Engine.tracked(urn) {
+        .Some(n) => {
+            out.push(urn.clone())
+            if !n.custom && !n.remote { for c in Engine.children(urn) { expand(c.urn, mut out) } }
+        },
+        .None => out.push(urn.clone()),
+    }
+}
+
+/// Whether anything in `urns` failed.
+priv fn any_failed(urns: Vec<str>) -> bool needs { Engine } {
+    for u in urns { if Engine.tracked(u) is .Some(n) { if n.failed { return true } } }
+    false
+}
+
+priv fn property_deps(inputs: Vec<Entry>, mut all: Vec<str>) -> Vec<pulumi.rpc.RegisterResourceRequest_PropertyDependenciesEntry> needs { Engine } {
+    let out: Vec<pulumi.rpc.RegisterResourceRequest_PropertyDependenciesEntry> = []
+    for e in inputs {
+        let direct: Vec<str> = []
+        e.value.collect_deps(mut direct)
+        let urns: Vec<str> = []
+        for d in direct { expand(d, mut urns) }
+        for u in urns { if !all.contains(u) { all.push(u.clone()) } }
+        out.push(pulumi.rpc.RegisterResourceRequest_PropertyDependenciesEntry {
+            key: e.key.clone(), value: .Some(pulumi.rpc.RegisterResourceRequest_PropertyDependencies { urns: move urns }),
+        })
+    }
+    out
+}
+
+priv fn lookup(ps: Vec<(str, str)>, key: str) -> str { for p in ps { if p.0 == key { return p.1.clone() } }
+    "" }
+
+priv fn set_provider(mut ps: Vec<(str, str)>, key: str, value: str) {
+    for i in 0..ps.len() { if ps[i].0 == key { ps[i] = (key.clone(), value.clone())
+        return } }
+    ps.push((key.clone(), value.clone()))
+}
+
+priv fn alias_pb(a: Alias) -> pulumi.rpc.Alias {
+    if !a.urn.is_empty() { return pulumi.rpc.Alias { alias: .Some(.Urn(a.urn.clone())) } }
+    let parent: Option<pulumi.rpc.Alias_Spec_Parent> = if a.no_parent { .Some(.NoParent(true)) } else if a.parent_urn.is_empty() { .None } else { .Some(.ParentUrn(a.parent_urn.clone())) }
+    pulumi.rpc.Alias { alias: .Some(.Spec(pulumi.rpc.Alias_Spec {
+        name: a.name.clone(), r#type: a.r#type.clone(), stack: a.stack.clone(), project: a.project.clone(), parent,
+    })) }
+}
+
+/// Registers the stack the first time it's needed, and gives its URN.
+pub fn stack_urn() -> str needs { Engine } fails { Error } {
+    if Engine.stack_urn() is .Some(u) { return u }
+    let r = Engine.register(pulumi.rpc.RegisterResourceRequest {
+        r#type: "pulumi:pulumi:Stack", name: "${project()}-${stack()}", acceptSecrets: true, acceptResources: true,
+        supportsPartialValues: true, supportsResultReporting: true, aliasSpecs: true,
+        object: .Some(pulumi.pb.Struct {}),
+    })?
+    Engine.set_stack_urn(r.urn)
+    r.urn.clone()
+}
+
+/// The URN behind an output that refers to a resource.
+priv fn ref_urn(o: Output<Any>) -> str { match o.raw.bare() { .Ref { urn, .. } => urn, .Text(s) => s, _ => "" } }
+
+/// The resource's outputs, each depending on the resource.
+priv fn state_of(object: Option<pulumi.pb.Struct>, urn: str) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    if object is .Some(s) { for e in entries_from_pb(s) { out.push(Entry { key: e.key.clone(), value: Value.wrap(e.value.clone(), false, [urn.clone()]) }) } }
+    out
+}
+
+/// Registers a resource and waits for the engine to create it.
+pub fn register(move r: Registration) -> Resource needs { Engine } fails { Error } {
+    let root = stack_urn()?
+    let o = move r.options
+    let parent: Resource = match o.parent { .Some(p) => p.clone(), .None => Resource { urn: root, custom: false } }
+    let pkg = token_package(r.r#type)
+
+    let providers = parent.providers.clone()
+    for p in o.providers { set_provider(mut providers, p.provider_package(), p.provider_ref()) }
+    let provider = ""
+    if o.provider is .Some(p) {
+        if r.custom {
+            if p.provider_package() == pkg || p.provider_package() == r.package.base_name { provider = p.provider_ref() }
+        }
+        set_provider(mut providers, p.provider_package(), p.provider_ref())
+        if r.remote && p.provider_package() == pkg { provider = p.provider_ref() }
+    }
+    if provider.is_empty() && (r.custom || r.remote) {
+        provider = lookup(providers, pkg)
+        if provider.is_empty() && r.package.extension { provider = lookup(providers, r.package.base_name) }
+    }
+
+    let direct: Vec<str> = []
+    let failed = parent.failed
+    for d in o.depends_on { d.raw.collect_deps(mut direct)
+        if d.raw.has_failed() { failed = true } }
+    for e in r.inputs { if e.value.has_failed() { failed = true } }
+    let deps: Vec<str> = []
+    for d in direct { expand(d, mut deps) }
+    let prop_deps = property_deps(r.inputs, mut deps)
+    if any_failed(deps) { failed = true }
+    if failed { return Resource { r#type: r.r#type.clone(), name: r.name.clone(), custom: r.custom, id: Output { raw: .Failed }, failed: true } }
+
+    let protect: Option<bool> = if o.protect is .Some(_) { o.protect } else { parent.protect }
+    let timeouts: Option<pulumi.rpc.RegisterResourceRequest_CustomTimeouts> = match o.timeouts {
+        .Some(t) => .Some(pulumi.rpc.RegisterResourceRequest_CustomTimeouts { create: t.create.clone(), update: t.update.clone(), delete: t.delete.clone(), read: t.read.clone() }),
+        .None => .None,
+    }
+    let provider_entries: Vec<pulumi.rpc.RegisterResourceRequest_ProvidersEntry> = []
+    if r.remote { for p in providers { provider_entries.push(pulumi.rpc.RegisterResourceRequest_ProvidersEntry { key: p.0.clone(), value: p.1.clone() }) } }
+    let version = or_text(o.version, r.package.version)
+    let reference = package_ref(r.package)?
+    if !reference.is_empty() && o.version.is_empty() { version = "" }
+    let aliases: Vec<pulumi.rpc.Alias> = []
+    for a in o.aliases { aliases.push(alias_pb(a)) }
+    let replace_with: Vec<str> = []
+    for w in o.replace_with { replace_with.push(ref_urn(w)) }
+    let env: Vec<pulumi.rpc.RegisterResourceRequest_EnvVarMappingsEntry> = []
+    for m in o.env_var_mappings { env.push(pulumi.rpc.RegisterResourceRequest_EnvVarMappingsEntry { key: m.0.clone(), value: m.1.clone() }) }
+    let trigger: Option<pulumi.pb.Value> = match o.replacement_trigger { .Some(t) => .Some(t.raw.to_pb(false)), .None => .None }
+
+    let res = Engine.register(pulumi.rpc.RegisterResourceRequest {
+        r#type: r.r#type.clone(), name: r.name.clone(), parent: parent.urn.clone(), custom: r.custom, remote: r.remote,
+        object: .Some(pulumi.pb.Struct { fields: entries_to_pb(r.inputs, r.remote) }),
+        uses_output_values: r.remote,
+        protect, dependencies: deps, provider: provider.clone(), propertyDependencies: move prop_deps, providers: move provider_entries,
+        deleteBeforeReplace: o.delete_before_replace ?? false, deleteBeforeReplaceDefined: o.delete_before_replace is .Some(_),
+        version, ignoreChanges: o.ignore_changes.clone(), hideDiffs: o.hide_diffs.clone(),
+        additionalSecretOutputs: o.additional_secret_outputs.clone(), importId: o.import_id.clone(),
+        customTimeouts: timeouts, replaceOnChanges: o.replace_on_changes.clone(),
+        pluginDownloadURL: if reference.is_empty() { or_text(o.plugin_download_url, r.package.download_url) } else { o.plugin_download_url.clone() },
+        retainOnDelete: o.retain_on_delete, aliases: move aliases,
+        deletedWith: match o.deleted_with { .Some(d) => ref_urn(d), .None => "" },
+        replace_with: move replace_with, replacement_trigger: move trigger, envVarMappings: move env,
+        packageRef: reference,
+        acceptSecrets: true, acceptResources: true, supportsPartialValues: true, supportsResultReporting: true, aliasSpecs: true,
+    })?
+    let bad = !(res.result is .Success)
+    let pending = r.custom && res.id.is_empty()
+    Engine.track(Tracked { urn: res.urn.clone(), parent: parent.urn.clone(), custom: r.custom, remote: r.remote, pending, failed: bad })
+    let id: Value = if bad { Value.Failed } else if res.id.is_empty() || res.id == UNKNOWN_SENTINEL { Value.Unknown } else { Value.Text(res.id.clone()) }
+    Resource {
+        urn: res.urn.clone(), id: Output { raw: Value.wrap(move id, false, [res.urn.clone()]) },
+        r#type: r.r#type.clone(), name: r.name.clone(), custom: r.custom, version: r.package.version.clone(),
+        providers: move providers, provider, protect, state: state_of(res.object, res.urn), failed: bad, skipped: res.unknown_,
+    }
+}
+
+/// Reads output `key`: the engine's value, or unknown during a preview, or the null the provider left out.
+pub fn Resource.get(r: Resource, key: str) -> Output<Any> needs { Engine } {
+    if r.failed { return Output { raw: .Failed } }
+    for e in r.state { if e.key == key { return Output { raw: e.value.clone() } } }
+    Output { raw: Value.wrap(if r.skipped || dry_run() { Value.Unknown } else { Value.Null }, false, [r.urn.clone()]) }
+}
+
+/// Starts a component. Give the result as the `parent` of what belongs to it, then call [[Resource.finish]].
+pub fn component(token: str, name: str, move inputs: Vec<Entry>, move options: ResourceOptions) -> Resource needs { Engine } fails { Error } {
+    register(Registration { r#type: token.clone(), name: name.clone(), custom: false, inputs: move inputs, options: move options })?
+}
+
+/// Records a component's outputs and marks it as complete.
+pub fn Resource.finish(r: Resource, move outputs: Vec<(str, Output<Any>)>) needs { Engine } fails { Error } {
+    if r.failed { return }
+    let es: Vec<Entry> = []
+    for x in move outputs { let (key, o) = move x
+        es.push(Entry { key, value: o.raw.clone() }) }
+    Engine.register_outputs(pulumi.rpc.RegisterResourceOutputsRequest { urn: r.urn.clone(), outputs: .Some(pulumi.pb.Struct { fields: entries_to_pb(es, false) }) })?
+}
+
+/// Reads a resource that already exists, without managing it.
+pub fn read(move r: Registration, id: Output<str>) -> Resource needs { Engine } fails { Error } {
+    let root = stack_urn()?
+    let o = move r.options
+    let parent: Resource = match o.parent { .Some(p) => p.clone(), .None => Resource { urn: root, custom: false } }
+    let deps: Vec<str> = []
+    let direct: Vec<str> = []
+    let failed = id.raw.has_failed()
+    id.raw.collect_deps(mut direct)
+    for d in o.depends_on { d.raw.collect_deps(mut direct)
+        if d.raw.has_failed() { failed = true } }
+    for e in r.inputs { e.value.collect_deps(mut direct)
+        if e.value.has_failed() { failed = true } }
+    for d in direct { expand(d, mut deps) }
+    if failed || any_failed(deps) { return Resource { r#type: r.r#type.clone(), name: r.name.clone(), id: Output { raw: .Failed }, failed: true } }
+    let provider = if o.provider is .Some(p) { p.provider_ref() } else { lookup(parent.providers, token_package(r.r#type)) }
+    let reference = package_ref(r.package)?
+    let id_text = match id.raw.bare() { .Text(s) => s, _ => UNKNOWN_SENTINEL.clone() }
+    let res = Engine.read(pulumi.rpc.ReadResourceRequest {
+        id: id_text.clone(), r#type: r.r#type.clone(), name: r.name.clone(), parent: parent.urn.clone(),
+        properties: .Some(pulumi.pb.Struct { fields: entries_to_pb(r.inputs, false) }), dependencies: deps, provider: provider.clone(),
+        version: if reference.is_empty() { or_text(o.version, r.package.version) } else { o.version.clone() },
+        pluginDownloadURL: or_text(o.plugin_download_url, r.package.download_url), additionalSecretOutputs: o.additional_secret_outputs.clone(),
+        packageRef: reference, acceptSecrets: true, acceptResources: true,
+    })?
+    let bad = !(res.result is .Success)
+    Engine.track(Tracked { urn: res.urn.clone(), parent: parent.urn.clone(), failed: bad })
+    let real_id: Value = if bad { Value.Failed } else if !res.id.is_empty() { Value.Text(res.id.clone()) } else if dry_run() || res.unknown_ { Value.Unknown } else { Value.Text(id_text) }
+    Resource {
+        urn: res.urn.clone(), id: Output { raw: Value.wrap(move real_id, false, [res.urn.clone()]) }, r#type: r.r#type.clone(), name: r.name.clone(),
+        version: r.package.version.clone(), provider, state: state_of(res.properties, res.urn), failed: bad, skipped: res.unknown_,
+    }
+}

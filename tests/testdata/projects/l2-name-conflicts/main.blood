@@ -1,0 +1,21 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let names: pulumi.Output<bool> = pulumi.config_or("names", "bool", pulumi.boolean(true))?.cast()
+    let names_: pulumi.Output<bool> = pulumi.config_or("Names", "bool", pulumi.boolean(true))?.cast()
+    let mod: pulumi.Output<str> = pulumi.config_or("mod", "string", pulumi.text("module"))?.cast()
+    let mod_: pulumi.Output<str> = pulumi.config_or("Mod", "string", pulumi.text("format"))?.cast()
+    let names_resource = pulumi_names.mod.Res.new("namesResource", .{ value: names.clone() }, .{})?
+    let mod_resource = pulumi_module_format.mod.Resource.new("modResource", .{ text: pulumi.interpolate([mod.any(), pulumi.text("-").any(), mod_.any()]) }, .{})?
+    pulumi.export("namesResourceVal", names_resource.value)
+    pulumi.export("modResourceText", mod_resource.text)
+    pulumi.export("nameVariables", pulumi.and(names, names_))
+    pulumi.export("modVariables", pulumi.interpolate([mod.any(), pulumi.text("-").any(), mod_.any()]))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let first_resource = pulumi_camel_names.cool_module.SomeResource.new("firstResource", .{ the_input: pulumi.boolean(true) }, .{})?
+    let second_resource = pulumi_camel_names.cool_module.SomeResource.new("secondResource", .{ the_input: first_resource.the_output.clone() }, .{})?
+    let third_resource = pulumi_camel_names.cool_module.SomeResource.new("thirdResource", .{
+        the_input: pulumi.boolean(true),
+        resource_name: .Some(pulumi.text("my-cluster")),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

@@ -1,0 +1,25 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a_string: pulumi.Output<str> = pulumi.config("aString", "string")?.cast()
+    let a_number: pulumi.Output<f64> = pulumi.config("aNumber", "number")?.cast()
+    let a_list: pulumi.Output<Vec<str>> = pulumi.config("aList", "object")?.cast()
+    let a_secret: pulumi.Output<str> = pulumi.config_secret("aSecret", "string")?.cast()
+    pulumi.export("stringOutput", pulumi.to_json(a_string))
+    pulumi.export("numberOutput", pulumi.to_json(a_number))
+    pulumi.export("boolOutput", pulumi.to_json(pulumi.boolean(true)))
+    pulumi.export("arrayOutput", pulumi.to_json(pulumi.array([pulumi.text("x").any(), pulumi.text("y").any(), pulumi.text("z").any()])))
+    pulumi.export("objectOutput", pulumi.to_json(pulumi.object([("key", pulumi.text("value").any()), ("count", pulumi.integer(1).any())])))
+    let nested_object: pulumi.Output<pulumi.Any> = pulumi.object([
+        ("anObject", pulumi.object([("name", a_string.any()), ("items", a_list.any())])),
+        ("a_secret", a_secret.any()),
+    ])
+    pulumi.export("nestedOutput", pulumi.to_json(nested_object))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

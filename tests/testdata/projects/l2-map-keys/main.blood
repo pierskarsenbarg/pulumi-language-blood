@@ -1,0 +1,137 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prim = pulumi_primitive.Resource.new("prim", .{
+        boolean: pulumi.boolean(false),
+        float: pulumi.number(2.17),
+        integer: pulumi.integer(-12),
+        string: pulumi.text("Goodbye"),
+        number_array: pulumi.list<f64>([pulumi.number(0.0), pulumi.number(1.0)]),
+        boolean_map: pulumi.map<bool>([
+            ("my key", pulumi.boolean(false)),
+            ("my.key", pulumi.boolean(true)),
+            ("my-key", pulumi.boolean(false)),
+            ("my_key", pulumi.boolean(true)),
+            ("MY_KEY", pulumi.boolean(false)),
+            ("myKey", pulumi.boolean(true)),
+        ]),
+    }, .{})?
+    let ref = pulumi_primitive_ref.Resource.new("ref", .{
+        data: pulumi_primitive_ref.Data {
+            boolean: pulumi.boolean(false),
+            float: pulumi.number(2.17),
+            integer: pulumi.integer(-12),
+            string: pulumi.text("Goodbye"),
+            bool_array: pulumi.list<bool>([pulumi.boolean(false), pulumi.boolean(true)]),
+            string_map: pulumi.map<str>([
+                ("my key", pulumi.text("one")),
+                ("my.key", pulumi.text("two")),
+                ("my-key", pulumi.text("three")),
+                ("my_key", pulumi.text("four")),
+                ("MY_KEY", pulumi.text("five")),
+                ("myKey", pulumi.text("six")),
+            ]),
+        }.out(),
+    }, .{})?
+    let rref = pulumi_ref_ref.Resource.new("rref", .{
+        data: pulumi_ref_ref.Data {
+            inner_data: pulumi_ref_ref.InnerData {
+                boolean: pulumi.boolean(false),
+                float: pulumi.number(-2.17),
+                integer: pulumi.integer(123),
+                string: pulumi.text("Goodbye"),
+                bool_array: pulumi.empty_list().cast(),
+                string_map: pulumi.map<str>([
+                    ("my key", pulumi.text("one")),
+                    ("my.key", pulumi.text("two")),
+                    ("my-key", pulumi.text("three")),
+                    ("my_key", pulumi.text("four")),
+                    ("MY_KEY", pulumi.text("five")),
+                    ("myKey", pulumi.text("six")),
+                ]),
+            }.out(),
+            boolean: pulumi.boolean(true),
+            float: pulumi.number(4.5),
+            integer: pulumi.integer(1024),
+            string: pulumi.text("Hello"),
+            bool_array: pulumi.empty_list().cast(),
+            string_map: pulumi.map<str>([
+                ("my key", pulumi.text("one")),
+                ("my.key", pulumi.text("two")),
+                ("my-key", pulumi.text("three")),
+                ("my_key", pulumi.text("four")),
+                ("MY_KEY", pulumi.text("five")),
+                ("myKey", pulumi.text("six")),
+            ]),
+        }.out(),
+    }, .{})?
+    let plains = pulumi_plain.Resource.new("plains", .{
+        data: pulumi_plain.Data {
+            inner_data: pulumi_plain.InnerData {
+                boolean: pulumi.boolean(false),
+                float: pulumi.number(2.17),
+                integer: pulumi.integer(-12),
+                string: pulumi.text("Goodbye"),
+                bool_array: pulumi.list<bool>([pulumi.boolean(false), pulumi.boolean(true)]),
+                string_map: pulumi.map<str>([
+                    ("my key", pulumi.text("one")),
+                    ("my.key", pulumi.text("two")),
+                    ("my-key", pulumi.text("three")),
+                    ("my_key", pulumi.text("four")),
+                    ("MY_KEY", pulumi.text("five")),
+                    ("myKey", pulumi.text("six")),
+                ]),
+            }.out(),
+            boolean: pulumi.boolean(true),
+            float: pulumi.number(4.5),
+            integer: pulumi.integer(1024),
+            string: pulumi.text("Hello"),
+            bool_array: pulumi.list<bool>([pulumi.boolean(true), pulumi.boolean(false)]),
+            string_map: pulumi.map<str>([
+                ("my key", pulumi.text("one")),
+                ("my.key", pulumi.text("two")),
+                ("my-key", pulumi.text("three")),
+                ("my_key", pulumi.text("four")),
+                ("MY_KEY", pulumi.text("five")),
+                ("myKey", pulumi.text("six")),
+            ]),
+        }.out(),
+        non_plain_data: .Some(pulumi_plain.Data {
+            inner_data: pulumi_plain.InnerData {
+                boolean: pulumi.boolean(false),
+                float: pulumi.number(2.17),
+                integer: pulumi.integer(-12),
+                string: pulumi.text("Goodbye"),
+                bool_array: pulumi.list<bool>([pulumi.boolean(false), pulumi.boolean(true)]),
+                string_map: pulumi.map<str>([
+                    ("my key", pulumi.text("one")),
+                    ("my.key", pulumi.text("two")),
+                    ("my-key", pulumi.text("three")),
+                    ("my_key", pulumi.text("four")),
+                    ("MY_KEY", pulumi.text("five")),
+                    ("myKey", pulumi.text("six")),
+                ]),
+            }.out(),
+            boolean: pulumi.boolean(true),
+            float: pulumi.number(4.5),
+            integer: pulumi.integer(1024),
+            string: pulumi.text("Hello"),
+            bool_array: pulumi.list<bool>([pulumi.boolean(true), pulumi.boolean(false)]),
+            string_map: pulumi.map<str>([
+                ("my key", pulumi.text("one")),
+                ("my.key", pulumi.text("two")),
+                ("my-key", pulumi.text("three")),
+                ("my_key", pulumi.text("four")),
+                ("MY_KEY", pulumi.text("five")),
+                ("myKey", pulumi.text("six")),
+            ]),
+        }.out()),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

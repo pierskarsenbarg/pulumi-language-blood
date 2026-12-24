@@ -1,0 +1,25 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a_map: pulumi.Output<Map<str, str>> = pulumi.config("aMap", "object")?.cast()
+    pulumi.export("plainTrySuccess", pulumi.can(a_map, [pulumi.text("a").any()]))
+    pulumi.export("plainTryFailure", pulumi.can(a_map, [pulumi.text("b").any()]))
+    let a_secret_map: pulumi.Output<Map<str, str>> = a_map.secret()
+    pulumi.export("outputTrySuccess", pulumi.can(a_secret_map, [pulumi.text("a").any()]))
+    pulumi.export("outputTryFailure", pulumi.can(a_secret_map, [pulumi.text("b").any()]))
+    let an_object: pulumi.Output<pulumi.Any> = pulumi.config("anObject", "any")?
+    pulumi.export("dynamicTrySuccess", pulumi.can(an_object, [pulumi.text("a").any()]))
+    pulumi.export("dynamicTryFailure", pulumi.can(an_object, [pulumi.text("b").any()]))
+    let a_secret_object: pulumi.Output<pulumi.Any> = an_object.secret()
+    pulumi.export("outputDynamicTrySuccess", pulumi.can(a_secret_object, [pulumi.text("a").any()]))
+    pulumi.export("outputDynamicTryFailure", pulumi.can(a_secret_object, [pulumi.text("b").any()]))
+    pulumi.export("plainTryNull", pulumi.can(an_object, [pulumi.text("opt").any()]))
+    pulumi.export("outputTryNull", pulumi.can(a_secret_object, [pulumi.text("opt").any()]))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

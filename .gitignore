@@ -1,0 +1,4 @@
+package.lock.tmp
+.blood/
+/bin/
+*.test

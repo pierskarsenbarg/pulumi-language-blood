@@ -1,0 +1,22 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let sink1 = pulumi_enum.Res.new("sink1", .{ int_enum: .Some(pulumi.integer(1)), string_enum: .Some(pulumi.text("two")) }, .{})?
+    let sink2 = pulumi_enum.mod.Res.new("sink2", .{ int_enum: .Some(pulumi.integer(1)), string_enum: .Some(pulumi.text("two")) }, .{})?
+    let sink3 = pulumi_enum.mod.nested.Res.new("sink3", .{ int_enum: .Some(pulumi.integer(1)), string_enum: .Some(pulumi.text("two")) }, .{})?
+    let sink4 = pulumi_enum.Deluxe.new("sink4", .{
+        number_enum: .Some(pulumi.number(0.1)),
+        wordy_enum: .Some(pulumi.text("It's got apostrophes")),
+        array_of_enum: .Some(pulumi.list<str>([pulumi.text("one"), pulumi.text("two")])),
+        map_of_enum: .Some(pulumi.map<i64>([("small", pulumi.integer(1)), ("large", pulumi.integer(2))])),
+        holder: .Some(pulumi_enum.Holder { size: .Some(pulumi.integer(2)), color: .Some(pulumi.text("one")) }.out()),
+        union_enum: .Some(pulumi.text("A Value With Spaces.").any()),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

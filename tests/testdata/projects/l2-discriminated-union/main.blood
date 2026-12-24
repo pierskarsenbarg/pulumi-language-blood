@@ -1,0 +1,39 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let example1 = pulumi_discriminated_union.Example.new("example1", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant1").any()),
+            ("field1", pulumi.text("v1 union").any()),
+        ])),
+        array_of_union_of: .Some(pulumi.array([
+            pulumi.object([
+                ("discriminantKind", pulumi.text("variant1").any()),
+                ("field1", pulumi.text("v1 array(union)").any()),
+            ]),
+        ])),
+    }, .{})?
+    let example2 = pulumi_discriminated_union.Example.new("example2", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant2").any()),
+            ("field2", pulumi.text("v2 union").any()),
+        ])),
+        array_of_union_of: .Some(pulumi.array([
+            pulumi.object([
+                ("discriminantKind", pulumi.text("variant2").any()),
+                ("field2", pulumi.text("v2 array(union)").any()),
+            ]),
+            pulumi.object([
+                ("discriminantKind", pulumi.text("variant1").any()),
+                ("field1", pulumi.text("v1 array(union)").any()),
+            ]),
+        ])),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

@@ -1,0 +1,27 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let class: pulumi.Output<str> = pulumi.text("class_output_string")
+    let export: pulumi.Output<str> = pulumi.text("export_output_string")
+    let import: pulumi.Output<str> = pulumi.text("import_output_string")
+    let mod: pulumi.Output<str> = pulumi.text("mod_output_string")
+    let object: pulumi.Output<pulumi.Any> = pulumi.object([("object", pulumi.text("object_output_string").any())])
+    let self_: pulumi.Output<str> = pulumi.text("self_output_string")
+    let this: pulumi.Output<str> = pulumi.text("this_output_string")
+    let if_: pulumi.Output<str> = pulumi.text("if_output_string")
+    pulumi.export("class", class)
+    pulumi.export("export", export)
+    pulumi.export("import", import)
+    pulumi.export("mod", mod)
+    pulumi.export("object", object)
+    pulumi.export("self", self_)
+    pulumi.export("this", this)
+    pulumi.export("if", if_)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

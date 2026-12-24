@@ -1,0 +1,89 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let example1 = pulumi_discriminated_union_many.Example.new("example1", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant1").any()),
+            ("payload", pulumi.text("p1").any()),
+            ("extra", pulumi.text("e1").any()),
+        ])),
+    }, .{})?
+    let example2 = pulumi_discriminated_union_many.Example.new("example2", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant2").any()),
+            ("payload", pulumi.text("p2").any()),
+            ("extra", pulumi.text("e2").any()),
+        ])),
+    }, .{})?
+    let example3 = pulumi_discriminated_union_many.Example.new("example3", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant3").any()),
+            ("payload", pulumi.text("p3").any()),
+            ("count", pulumi.integer(3).any()),
+        ])),
+    }, .{})?
+    let example4 = pulumi_discriminated_union_many.Example.new("example4", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant4").any()),
+            ("payload", pulumi.text("p4").any()),
+            ("enabled", pulumi.boolean(true).any()),
+        ])),
+    }, .{})?
+    let example5 = pulumi_discriminated_union_many.Example.new("example5", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant5").any()),
+            ("payload", pulumi.text("p5").any()),
+            ("label", pulumi.text("l5").any()),
+        ])),
+    }, .{})?
+    let example6 = pulumi_discriminated_union_many.Example.new("example6", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant6").any()),
+            ("payload", pulumi.text("p6").any()),
+            ("code", pulumi.integer(6).any()),
+        ])),
+    }, .{})?
+    let example7 = pulumi_discriminated_union_many.Example.new("example7", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant7").any()),
+            ("payload", pulumi.text("p7").any()),
+            ("message", pulumi.text("m7").any()),
+        ])),
+    }, .{})?
+    let example8 = pulumi_discriminated_union_many.Example.new("example8", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant8").any()),
+            ("payload", pulumi.text("p8").any()),
+            ("size", pulumi.integer(8).any()),
+        ])),
+    }, .{})?
+    let example9 = pulumi_discriminated_union_many.Example.new("example9", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant9").any()),
+            ("payload", pulumi.text("p9").any()),
+            ("flag", pulumi.boolean(false).any()),
+        ])),
+    }, .{})?
+    let example10 = pulumi_discriminated_union_many.Example.new("example10", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant10").any()),
+            ("payload", pulumi.text("p10").any()),
+            ("note", pulumi.text("n10").any()),
+        ])),
+    }, .{})?
+    let subset1 = pulumi_discriminated_union_many.SubsetExample.new("subset1", .{
+        union_of: .Some(pulumi.object([
+            ("discriminantKind", pulumi.text("variant3").any()),
+            ("payload", pulumi.text("sp").any()),
+            ("count", pulumi.integer(33).any()),
+        ])),
+    }, .{})?
+    let example11 = pulumi_discriminated_union_many.Example.new("example11", .{ union_of: .Some(subset1.union_of.clone()) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

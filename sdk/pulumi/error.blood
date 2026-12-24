@@ -1,0 +1,9 @@
+namespace pulumi
+
+@derive(Show)
+pub enum Error {
+    /// The program did something wrong.
+    Program { message: str },
+    /// A resource or function failed, or the deployment was cancelled. The engine has already told the user.
+    Engine { message: str },
+}

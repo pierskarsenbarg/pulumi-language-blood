@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let component1 = pulumi_component.ComponentCustomRefOutput.new("component1", .{ value: pulumi.text("foo-bar-baz") }, .{})?
+    let custom1 = pulumi_component.Custom.new("custom1", .{ value: component1.value.clone() }, .{})?
+    let custom2 = pulumi_component.Custom.new("custom2", .{ value: component1.ref.get("value").cast() }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

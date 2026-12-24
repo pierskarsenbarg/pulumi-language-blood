@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    pulumi.export("stackOutput", pulumi.text(pulumi.stack()))
+    pulumi.export("projectOutput", pulumi.text(pulumi.project()))
+    pulumi.export("organizationOutput", pulumi.text(pulumi.organization()))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

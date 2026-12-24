@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let failing = pulumi_fail_on_create.Resource.new("failing", .{ value: pulumi.boolean(false) }, .{})?
+    let res = pulumi_read.Resource.get("res", pulumi.text("existing-id"), .{ lookup: .Some(pulumi.text("existing-key")) }, .{ depends_on: [failing.out().any()] })?
+    let res_prop_dep = pulumi_read.Resource.get("res_prop_dep", pulumi.text("existing-id"), .{
+        lookup: .Some(pulumi.interpolate([pulumi.text("existing-key-").any(), failing.value.any()])),
+    }, .{})?
+    pulumi.export("readValue", res.value)
+    pulumi.export("readPropDepValue", res_prop_dep.value)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+    }
+}

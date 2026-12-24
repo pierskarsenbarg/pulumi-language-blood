@@ -1,0 +1,223 @@
+/// Support for generated SDKs and programs. You won't usually need it in a program you write yourself.
+namespace pulumi
+
+// ---- arguments ----
+
+/// Adds an argument. A null is left out, as if it hadn't been given.
+pub fn put<T>(mut es: Vec<Entry>, key: str, o: Output<T>) { if !(o.raw.bare() is .Null) { put_entry(mut es, Entry { key: key.clone(), value: o.raw.clone() }) } }
+
+pub fn put_opt<T>(mut es: Vec<Entry>, key: str, o: Option<Output<T>>) { if o is .Some(v) { put(mut es, key, v) } }
+
+/// Adds an argument that has a default.
+pub fn put_or<T, D>(mut es: Vec<Entry>, key: str, o: Option<Output<T>>, fallback: Output<D>) {
+    if o is .Some(v) { if !(v.raw.bare() is .Null) { put(mut es, key, v)
+        return } }
+    put(mut es, key, fallback)
+}
+
+/// Marks argument `key` as secret, for properties a schema says are secret.
+pub fn put_secret(mut es: Vec<Entry>, key: str) {
+    for i in 0..es.len() { if es[i].key == key { es[i].value = Value.wrap(es[i].value.clone(), true, []) } }
+}
+
+/// Encodes argument `key` as JSON, which is how providers take configuration that isn't text.
+pub fn put_as_json(mut es: Vec<Entry>, key: str) {
+    for i in 0..es.len() { if es[i].key == key { if !(es[i].value.bare() is .Text(_)) {
+        let deps: Vec<str> = []
+        es[i].value.collect_deps(mut deps)
+        let v: Value = if es[i].value.has_failed() { Value.Failed } else if es[i].value.has_unknown() { Value.Unknown } else { Value.Text(es[i].value.strip().json()) }
+        es[i].value = Value.wrap(move v, es[i].value.has_secret(), deps)
+    } } }
+}
+
+/// The first of these environment variables that's set, or `fallback`.
+pub fn env_or<T>(names: Vec<str>, kind: str, fallback: Output<T>) -> Output<Any> needs { Engine } {
+    for n in names {
+        let s = Engine.setting(n)
+        if !s.is_empty() {
+            return match kind {
+                "bool" => Output { raw: .Bool(s == "true" || s == "1") },
+                "number" => Output { raw: .Number(std.num.parse_f64(s) ?? 0.0) },
+                _ => Output { raw: .Text(s) },
+            }
+        }
+    }
+    fallback.any()
+}
+
+/// The arguments held by a dynamic object.
+pub fn args_of<T>(o: Output<T>) -> Vec<Entry> { if o.raw.bare() is .Object(es) { es.clone() } else { [] } }
+
+pub fn from_entries<T>(move es: Vec<Entry>) -> Output<T> { Output { raw: .Object(move es) } }
+
+/// The only property of an object. Functions that return one value send it this way.
+pub fn single<T>(o: Output<Any>) -> Output<T> {
+    match o.raw.bare() {
+        .Object(es) => if es.len() == 1 { Output { raw: Value.wrap(es[0].value.clone(), o.raw.outer_secret(), o.raw.outer_deps()) } } else { Output { raw: o.raw.clone() } },
+        _ => Output { raw: o.raw.clone() },
+    }
+}
+
+/// Adds what a schema says about a resource to the options it was given.
+pub fn with_schema(move o: ResourceOptions, aliases: Vec<str>, secrets: Vec<str>, replace: Vec<str>) -> ResourceOptions {
+    for a in aliases { o.aliases.push(Alias { r#type: a.clone() }) }
+    for s in secrets { if !o.additional_secret_outputs.contains(s) { o.additional_secret_outputs.push(s.clone()) } }
+    for r in replace { if !o.replace_on_changes.contains(r) { o.replace_on_changes.push(r.clone()) } }
+    move o
+}
+
+/// A reference to `r` that also carries its outputs, so they can be read through it.
+pub fn reference<T>(r: Resource, move outputs: Vec<(str, Output<Any>)>) -> Output<T> {
+    if r.failed { return Output { raw: .Failed } }
+    let state: Vec<Entry> = []
+    for x in move outputs { let (key, o) = move x
+        state.push(Entry { key, value: o.raw.clone() }) }
+    let id: Value = if r.custom { r.id.raw.strip() } else { Value.Null }
+    Output { raw: Value.wrap(Value.Ref { urn: r.urn.clone(), id: Box.new(move id), version: r.version.clone(), state: move state }, false, [r.urn.clone()]) }
+}
+
+// ---- conversions ----
+
+pub fn to_text<T>(o: Output<T>) -> Output<str> { convert(o, { x, y => if x is .Null { Value.Null } else { Value.Text(plain_text(x)) } }) }
+pub fn to_number<T>(o: Output<T>) -> Output<f64> { convert(o, { x, y => if x is .Null { Value.Null } else { Value.Number(as_number(x)) } }) }
+pub fn to_integer<T>(o: Output<T>) -> Output<i64> { convert(o, { x, y => if x is .Null { Value.Null } else { Value.Number(as_number(x)) } }) }
+pub fn to_boolean<T>(o: Output<T>) -> Output<bool> { convert(o, { x, y => if x is .Text(s) { Value.Bool(s == "true") } else { x.clone() } }) }
+priv fn convert<T, U>(o: Output<T>, f: (Value, Value) -> Value) -> Output<U> { combine(o, null(), f).cast() }
+
+/// The text if it's known, otherwise `""`. For options that need a value right away.
+pub fn known_text<T>(o: Output<T>) -> str { if o.raw.bare() is .Text(s) { s } else { "" } }
+pub fn known_texts<T>(o: Output<T>) -> Vec<str> { let out: Vec<str> = []
+    if o.raw.strip() is .List(xs) { for x in xs { out.push(plain_text(x)) } }
+    out }
+pub fn known_flag<T>(o: Output<T>) -> Option<bool> { if o.raw.bare() is .Bool(b) { .Some(b) } else { .None } }
+
+// ---- loops ----
+
+/// One turn of a loop over a list or an object.
+pub struct Item { key: Output<Any>, value: Output<Any> }
+
+/// What to loop over. Empty while the collection isn't known, so [[gather]] the results.
+/// A number counts up from zero.
+pub fn Output.each<T>(o: Output<T>) -> Vec<Item> {
+    let secret = o.raw.outer_secret()
+    let deps = o.raw.outer_deps()
+    let out: Vec<Item> = []
+    match o.raw.bare() {
+        .List(xs) => for i in 0..xs.len() { out.push(Item { key: Output { raw: .Number(i.to_f64()) }, value: Output { raw: Value.wrap(xs[i].clone(), secret, deps) } }) },
+        .Object(es) => { let sorted = es.clone()
+            sorted.sort_by { (a: Entry, b: Entry) -> Ordering => a.key.cmp(b.key) }
+            for e in sorted { out.push(Item { key: Output { raw: .Text(e.key.clone()) }, value: Output { raw: Value.wrap(e.value.clone(), secret, deps) } }) } },
+        .Number(n) => { let i = 0.0
+            while i < n { out.push(Item { key: Output { raw: .Number(i) }, value: Output { raw: .Number(i) } })
+                i += 1.0 } },
+        .Bool(b) => if b { out.push(Item { key: Output { raw: .Number(0.0) }, value: Output { raw: .Number(0.0) } }) },
+        _ => (),
+    }
+    out
+}
+
+/// Like [[Output.each]], for `[*]`: one value counts as a list of one, and null as an empty list.
+pub fn Output.each_splat<T>(o: Output<T>) -> Vec<Item> {
+    match o.raw.bare() {
+        .List(_) => o.each(),
+        .Null => [],
+        .Unknown => [],
+        .Failed => [],
+        _ => [Item { key: Output { raw: .Number(0.0) }, value: o.any() }],
+    }
+}
+
+/// The list a loop over `source` built.
+pub fn gather<T>(source: Output<T>, move xs: Vec<Output<Any>>) -> Output<Any> {
+    match source.raw.bare() {
+        .Unknown => Output { raw: source.raw.clone() },
+        .Failed => Output { raw: .Failed },
+        _ => { let Output { raw } = list(move xs)
+            Output { raw: Value.wrap(move raw, source.raw.outer_secret(), source.raw.outer_deps()) } },
+    }
+}
+
+/// The object a loop over `source` built from computed keys.
+pub fn gather_map<T>(source: Output<T>, move xs: Vec<(Output<Any>, Output<Any>)>) -> Output<Any> {
+    match source.raw.bare() {
+        .Unknown => Output { raw: source.raw.clone() },
+        .Failed => Output { raw: .Failed },
+        _ => { let r = collect(move xs)
+            Output { raw: Value.wrap(r.raw, source.raw.outer_secret(), source.raw.outer_deps()) } },
+    }
+}
+
+/// Follows `path`, or `.None` if a step isn't there. For `try` and `can`.
+pub fn Output.follow<T>(o: Output<T>, path: Vec<Output<Any>>) -> Option<Output<Any>> {
+    let at = o.any()
+    for p in path {
+        let found = match p.raw.bare() {
+            .Number(n) => match at.raw.bare() { .List(xs) => n >= 0.0 && n.to_u64() < xs.len(), .Unknown => true, _ => false },
+            .Text(s) => at.has(s),
+            _ => true,
+        }
+        if !found { return .None }
+        at = at.index(p)
+    }
+    .Some(move at)
+}
+
+// ---- errors ----
+
+pub fn Error.text(e: Error) -> str { match e { .Program { message } => message.clone(), .Engine { message } => message.clone() } }
+
+/// Fails if it's ever reached. `pulumi convert` writes it where it couldn't translate something.
+pub fn not_implemented(what: str) -> Output<Any> fails { Error } { fail Error.Program { message: what.clone() } }
+
+/// A configuration value, or `fallback` if it isn't set.
+pub fn config_or<T>(name: str, kind: str, fallback: Output<T>) -> Output<Any> needs { Engine } fails { Error } {
+    match config_opt(name, kind)? { .Some(o) => o, .None => fallback.any() }
+}
+
+/// Marks these properties of an object as secret.
+pub fn Output.secret_fields<T>(o: Output<T>, keys: Vec<str>) -> Output<T> {
+    let inner = o.raw.bare()
+    if inner is .Object(es) {
+        let out = es.clone()
+        for k in keys { put_secret(mut out, k) }
+        return Output { raw: Value.wrap(Value.Object(move out), o.raw.outer_secret(), o.raw.outer_deps()) }
+    }
+    Output { raw: o.raw.clone() }
+}
+
+/// Whether every step of `path` is there.
+pub fn can<T>(o: Output<T>, path: Vec<Output<Any>>) -> Output<bool> {
+    Output { raw: Value.wrap(Value.Bool(o.follow(path) is .Some(_)), o.raw.outer_secret(), o.raw.outer_deps()) }
+}
+
+pub fn empty_list() -> Output<Any> { Output { raw: .List([]) } }
+pub fn empty_object() -> Output<Any> { Output { raw: .Object([]) } }
+
+/// A loop's key, for a resource's name.
+pub fn key_text<T>(o: Output<T>) -> str { plain_text(o.raw.strip()) }
+
+/// The resource an output refers to, for options that take a resource.
+pub fn resource_of<T>(o: Output<T>) -> Resource {
+    match o.raw.bare() {
+        .Ref { urn, id, version, state } => Resource { urn, id: Output { raw: id.get() }, version, state },
+        _ => Resource {},
+    }
+}
+
+/// A resource whose type isn't in a generated SDK.
+@derive(Show)
+pub struct Custom { res: Resource, id: Output<str>, urn: Output<str> }
+priv fn custom_of(move res: Resource) -> Custom { Custom { id: res.id.clone(), urn: text(res.urn), res: move res } }
+priv fn entries_from(move xs: Vec<(str, Output<Any>)>) -> Vec<Entry> { args_of(object(move xs)) }
+pub fn Custom.new(token: str, name: str, move inputs: Vec<(str, Output<Any>)>, move options: ResourceOptions) -> Custom needs { Engine } fails { Error } {
+    custom_of(register(Registration { r#type: token.clone(), name: name.clone(), inputs: entries_from(move inputs), options: move options })?)
+}
+/// A component with no children.
+pub fn Custom.component(token: str, name: str, move inputs: Vec<(str, Output<Any>)>, move options: ResourceOptions) -> Custom needs { Engine } fails { Error } {
+    let res = component(token, name, entries_from(move inputs), move options)?
+    res.finish([])?
+    custom_of(move res)
+}
+pub fn Custom.out(x: Custom) -> Output<Custom> { reference(x.res, []) }
+pub fn StackReference.out(x: StackReference) -> Output<StackReference> { reference(x.res, [("name", x.name.any()), ("outputs", x.outputs.clone())]) }
+pub fn Stash.out(x: Stash) -> Output<Stash> { reference(x.res, [("input", x.input.clone()), ("output", x.output.clone())]) }

@@ -1,0 +1,111 @@
+/// Calling provider functions and resource methods.
+namespace pulumi
+
+pub struct InvokeOptions {
+    parent: Option<Resource> = .None,
+    provider: Option<Resource> = .None,
+    version: str = "",
+    plugin_download_url: str = "",
+    depends_on: Vec<Output<Any>> = [],
+}
+
+priv fn failures_text(fs: Vec<pulumi.rpc.CheckFailure>) -> str {
+    let s = ""
+    for f in fs { if !s.is_empty() { s.push("; ") }
+        s.push(f.reason) }
+    s
+}
+
+/// Whether anything `urns` stands for hasn't been created yet, which only happens during a preview.
+priv fn any_pending(urns: Vec<str>) -> bool needs { Engine } {
+    let all: Vec<str> = []
+    for u in urns { expand(u, mut all) }
+    for u in all { if Engine.tracked(u) is .Some(n) { if n.pending { return true } } }
+    false
+}
+
+/// Calls a provider function. The result is unknown if an argument is, and secret if an argument is.
+pub fn invoke(token: str, inputs: Vec<Entry>, package: Package, options: InvokeOptions) -> Output<Any> needs { Engine } fails { Error } {
+    let _ = stack_urn()?
+    let args = Value.Object(inputs.clone())
+    let deps: Vec<str> = []
+    args.collect_deps(mut deps)
+    let explicit: Vec<str> = []
+    let failed = args.has_failed()
+    for d in options.depends_on { d.raw.collect_deps(mut explicit)
+        if d.raw.has_failed() { failed = true } }
+    if failed || any_failed(deps) || any_failed(explicit) { return Output { raw: .Failed } }
+    let all = deps.clone()
+    for d in explicit { let more: Vec<str> = []
+        expand(d, mut more)
+        for m in more { if !all.contains(m) { all.push(m.clone()) } } }
+    let secret = args.has_secret()
+    if args.has_unknown() || any_pending(explicit) { return Output { raw: Value.wrap(Value.Unknown, secret, all) } }
+
+    let per_value = Engine.has_feature("InvokeOutputValues")?
+    let provider = if options.provider is .Some(p) { p.provider_ref() } else if options.parent is .Some(p) {
+        if p.provider_package() == token_package(token) { p.provider_ref() } else if !lookup(p.providers, token_package(token)).is_empty() { lookup(p.providers, token_package(token)) } else { p.provider.clone() }
+    } else { "" }
+    let reference = package_ref(package)?
+    let plain: Value = if per_value { move args } else { args.strip() }
+    let fields: Vec<pulumi.pb.Struct_FieldsEntry> = if plain is .Object(es) { entries_to_pb(es, per_value) } else { [] }
+    let r = Engine.invoke(pulumi.rpc.ResourceInvokeRequest {
+        tok: token.clone(), args: .Some(pulumi.pb.Struct { fields: move fields }), provider, packageRef: reference,
+        version: if reference.is_empty() { or_text(options.version, package.version) } else { options.version.clone() },
+        pluginDownloadURL: or_text(options.plugin_download_url, package.download_url), acceptResources: true,
+        accept_output_values: per_value,
+    })?
+    if !r.failures.is_empty() { fail Error.Program { message: "invoke of $token failed: ${failures_text(r.failures)}" } }
+    let es: Vec<Entry> = if r.r#return is .Some(s) { entries_from_pb(s) } else { [] }
+    if r.r#unknown_ { return Output { raw: Value.wrap(Value.Unknown, secret, all) } }
+    let v = Value.Object(move es)
+    if per_value { return Output { raw: Value.wrap(move v, false, explicit) } }
+    // Older engines say nothing about where the result came from, so it came from every argument.
+    Output { raw: Value.wrap(move v, secret, all) }
+}
+
+/// Calls a method on a resource.
+pub fn call(token: str, self_: Resource, inputs: Vec<Entry>, package: Package) -> Output<Any> needs { Engine } fails { Error } {
+    if self_.failed { return Output { raw: .Failed } }
+    let fields: Vec<Entry> = [Entry { key: "__self__", value: self_.output().raw }]
+    for e in inputs { fields.push(e.clone()) }
+    let deps: Vec<pulumi.rpc.ResourceCallRequest_ArgDependenciesEntry> = []
+    let all: Vec<str> = [self_.urn.clone()]
+    for e in fields { let urns: Vec<str> = []
+        if e.value.has_failed() { return Output { raw: .Failed } }
+        e.value.collect_deps(mut urns)
+        for u in urns { if !all.contains(u) { all.push(u.clone()) } }
+        deps.push(pulumi.rpc.ResourceCallRequest_ArgDependenciesEntry { key: e.key.clone(), value: .Some(pulumi.rpc.ResourceCallRequest_ArgumentDependencies { urns: move urns }) }) }
+    let own = !self_.provider_package().is_empty()
+    let provider = if own { self_.provider_ref() } else { self_.provider.clone() }
+    let reference = package_ref(package)?
+    let per_value = Engine.has_feature("CallOutputValues")?
+    let r = Engine.call(pulumi.rpc.ResourceCallRequest {
+        tok: token.clone(), args: .Some(pulumi.pb.Struct { fields: entries_to_pb(fields, true) }), argDependencies: move deps, provider,
+        version: if reference.is_empty() { package.version.clone() } else { "" }, pluginDownloadURL: package.download_url.clone(), packageRef: reference,
+        accept_output_values: per_value,
+    })?
+    if !r.failures.is_empty() { fail Error.Program { message: "call of $token failed: ${failures_text(r.failures)}" } }
+    let es: Vec<Entry> = if r.r#return is .Some(s) { entries_from_pb(s) } else { [] }
+    let out: Vec<Entry> = []
+    for e in es {
+        let urns: Vec<str> = []
+        for d in r.returnDependencies { if d.key == e.key { if d.value is .Some(v) { for u in v.urns { urns.push(u.clone()) } } } }
+        out.push(Entry { key: e.key.clone(), value: Value.wrap(e.value.clone(), false, urns) })
+    }
+    Output { raw: Value.wrap(Value.Object(move out), false, if per_value { [] } else { all }) }
+}
+
+/// Whether a resource with this ID exists.
+pub fn resource_exists(token: str, id: Output<Any>, inputs: Vec<Entry>, package: Package) -> Output<Any> needs { Engine } fails { Error } {
+    let root = stack_urn()?
+    let deps: Vec<str> = []
+    id.raw.collect_deps(mut deps)
+    if id.raw.has_failed() { return Output { raw: .Failed } }
+    let id_text = match id.raw.bare() { .Text(s) => s, _ => return Output { raw: Value.wrap(Value.Unknown, false, deps) } }
+    let r = Engine.exists(pulumi.rpc.ExistsResourceRequest {
+        r#type: token.clone(), id: id_text, parent: root, properties: .Some(pulumi.pb.Struct { fields: entries_to_pb(inputs, false) }),
+        version: package.version.clone(), pluginDownloadURL: package.download_url.clone(), packageRef: package_ref(package)?,
+    })?
+    Output { raw: Value.wrap(if r.r#unknown_ { Value.Unknown } else { Value.Bool(r.exists) }, false, deps) }
+}
