@@ -1,0 +1,35 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let plain_bool: pulumi.Output<bool> = pulumi.config("plainBool", "bool")?.cast()
+    let plain_number: pulumi.Output<f64> = pulumi.config("plainNumber", "number")?.cast()
+    let plain_integer: pulumi.Output<i64> = pulumi.config("plainInteger", "number")?.cast()
+    let plain_string: pulumi.Output<str> = pulumi.config("plainString", "string")?.cast()
+    let secret_bool: pulumi.Output<bool> = pulumi.config_secret("secretBool", "bool")?.cast()
+    let secret_number: pulumi.Output<f64> = pulumi.config_secret("secretNumber", "number")?.cast()
+    let secret_integer: pulumi.Output<i64> = pulumi.config_secret("secretInteger", "number")?.cast()
+    let secret_string: pulumi.Output<str> = pulumi.config_secret("secretString", "string")?.cast()
+    let plain = pulumi_primitive.Resource.new("plain", .{
+        boolean: plain_bool.clone(),
+        float: plain_number.clone(),
+        integer: plain_integer.clone(),
+        string: plain_string.clone(),
+        number_array: pulumi.list<f64>([pulumi.number(-1.0), pulumi.number(0.0), pulumi.number(1.0)]),
+        boolean_map: pulumi.map<bool>([("t", pulumi.boolean(true)), ("f", pulumi.boolean(false))]),
+    }, .{})?
+    let secret = pulumi_primitive.Resource.new("secret", .{
+        boolean: secret_bool.clone(),
+        float: secret_number.clone(),
+        integer: secret_integer.clone(),
+        string: secret_string.clone(),
+        number_array: pulumi.list<f64>([pulumi.number(-2.0), pulumi.number(0.0), pulumi.number(2.0)]),
+        boolean_map: pulumi.map<bool>([("t", pulumi.boolean(true)), ("f", pulumi.boolean(false))]),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

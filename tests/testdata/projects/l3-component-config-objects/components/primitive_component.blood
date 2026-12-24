@@ -1,0 +1,38 @@
+namespace app.primitive_component
+
+pub struct Args {
+    number_array: pulumi.Output<Vec<f64>>,
+    boolean_map: pulumi.Output<Map<str, bool>>,
+}
+
+pub struct PrimitiveComponent {
+    res: pulumi.Resource,
+}
+
+/// A reference to pass as an argument.
+pub fn PrimitiveComponent.out(x: PrimitiveComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> PrimitiveComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "numberArray", args.number_array)
+    pulumi.put(mut inputs, "booleanMap", args.boolean_map)
+    let component = pulumi.component("components:index:PrimitiveComponent", name, move inputs, move options)?
+    let number_array: pulumi.Output<Vec<f64>> = args.number_array
+    let boolean_map: pulumi.Output<Map<str, bool>> = args.boolean_map
+    let res = pulumi_primitive.Resource.new("$name-res", .{
+        boolean: pulumi.boolean(true),
+        float: pulumi.number(3.5),
+        integer: pulumi.integer(3),
+        string: pulumi.text("plain"),
+        number_array: number_array.clone(),
+        boolean_map: boolean_map.clone(),
+    }, .{ parent: .Some(component.clone()) })?
+    let out = PrimitiveComponent {
+        res: move component,
+    }
+    out.res.finish([])?
+    move out
+}

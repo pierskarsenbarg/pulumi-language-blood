@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    pulumi.export("both", pulumi_multi_argument_invoke.multi_argument_invoke(.{ first: pulumi.text("hello"), second: .Some(pulumi.text("world")) }, .{})?.get("result"))
+    pulumi.export("onlyRequired", pulumi_multi_argument_invoke.multi_argument_invoke(.{ first: pulumi.text("hello") }, .{})?.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

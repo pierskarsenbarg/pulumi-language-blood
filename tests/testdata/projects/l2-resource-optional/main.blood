@@ -1,0 +1,64 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let unset_a = pulumi_optionalprimitive.Resource.new("unsetA", .{}, .{})?
+    let unset_b = pulumi_optionalprimitive.Resource.new("unsetB", .{
+        boolean: .Some(unset_a.boolean.clone()),
+        float: .Some(unset_a.float.clone()),
+        integer: .Some(unset_a.integer.clone()),
+        string: .Some(unset_a.string.clone()),
+        number_array: .Some(unset_a.number_array.clone()),
+        boolean_map: .Some(unset_a.boolean_map.clone()),
+    }, .{})?
+    pulumi.export("unsetBoolean", pulumi.choose(pulumi.eq(unset_b.boolean, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetFloat", pulumi.choose(pulumi.eq(unset_b.float, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetInteger", pulumi.choose(pulumi.eq(unset_b.integer, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetString", pulumi.choose(pulumi.eq(unset_b.string, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetNumberArray", pulumi.choose(pulumi.eq(unset_b.number_array, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetBooleanMap", pulumi.choose(pulumi.eq(unset_b.boolean_map, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    let set_a = pulumi_optionalprimitive.Resource.new("setA", .{
+        boolean: .Some(pulumi.boolean(true)),
+        float: .Some(pulumi.number(3.14)),
+        integer: .Some(pulumi.integer(42)),
+        string: .Some(pulumi.text("hello")),
+        number_array: .Some(pulumi.list<f64>([pulumi.number(-1.0), pulumi.number(0.0), pulumi.number(1.0)])),
+        boolean_map: .Some(pulumi.map<bool>([("t", pulumi.boolean(true)), ("f", pulumi.boolean(false))])),
+    }, .{})?
+    let set_b = pulumi_optionalprimitive.Resource.new("setB", .{
+        boolean: .Some(set_a.boolean.clone()),
+        float: .Some(set_a.float.clone()),
+        integer: .Some(set_a.integer.clone()),
+        string: .Some(set_a.string.clone()),
+        number_array: .Some(set_a.number_array.clone()),
+        boolean_map: .Some(set_a.boolean_map.clone()),
+    }, .{})?
+    let source_primitive = pulumi_primitive.Resource.new("sourcePrimitive", .{
+        boolean: pulumi.boolean(true),
+        float: pulumi.number(3.14),
+        integer: pulumi.integer(42),
+        string: pulumi.text("hello"),
+        number_array: pulumi.list<f64>([pulumi.number(-1.0), pulumi.number(0.0), pulumi.number(1.0)]),
+        boolean_map: pulumi.map<bool>([("t", pulumi.boolean(true)), ("f", pulumi.boolean(false))]),
+    }, .{})?
+    let from_primitive = pulumi_optionalprimitive.Resource.new("fromPrimitive", .{
+        boolean: .Some(source_primitive.boolean.clone()),
+        float: .Some(source_primitive.float.clone()),
+        integer: .Some(source_primitive.integer.clone()),
+        string: .Some(source_primitive.string.clone()),
+        number_array: .Some(source_primitive.number_array.clone()),
+        boolean_map: .Some(source_primitive.boolean_map.clone()),
+    }, .{})?
+    pulumi.export("setBoolean", set_b.boolean)
+    pulumi.export("setFloat", set_b.float)
+    pulumi.export("setInteger", set_b.integer)
+    pulumi.export("setString", set_b.string)
+    pulumi.export("setNumberArray", set_b.number_array)
+    pulumi.export("setBooleanMap", set_b.boolean_map)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

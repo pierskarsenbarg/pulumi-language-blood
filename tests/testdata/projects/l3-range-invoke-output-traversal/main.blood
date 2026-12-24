@@ -1,0 +1,22 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let source = pulumi_nestedobject.Container.new("source", .{
+        inputs: pulumi.list<str>([pulumi.text("alpha"), pulumi.text("bravo"), pulumi.text("charlie")]),
+    }, .{})?
+    let values: pulumi.Output<pulumi_nestedobject.GetValuesResult> = pulumi_nestedobject.get_values(.{ names: source.inputs.clone() }, .{})?
+    let routes_range = pulumi.length(values.get("results"))
+    let routes_list: Vec<pulumi.Output<pulumi.Any>> = []
+    for item in routes_range.each() {
+        let one = pulumi_nestedobject.Target.new("routes-${pulumi.key_text(item.key)}", .{ name: values.get("results").index(item.value).cast() }, .{})?
+        routes_list.push(one.out().any())
+    }
+    let routes: pulumi.Output<pulumi.Any> = pulumi.gather(routes_range, move routes_list)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

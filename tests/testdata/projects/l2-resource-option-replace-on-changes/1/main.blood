@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let schema_replace = pulumi_replaceonchanges.ResourceA.new("schemaReplace", .{ value: pulumi.boolean(true), replace_prop: .Some(pulumi.boolean(false)) }, .{})?
+    let option_replace = pulumi_replaceonchanges.ResourceB.new("optionReplace", .{ value: pulumi.boolean(false) }, .{ replace_on_changes: ["value"] })?
+    let both_replace_value = pulumi_replaceonchanges.ResourceA.new("bothReplaceValue", .{ value: pulumi.boolean(false), replace_prop: .Some(pulumi.boolean(true)) }, .{ replace_on_changes: ["value"] })?
+    let both_replace_prop = pulumi_replaceonchanges.ResourceA.new("bothReplaceProp", .{ value: pulumi.boolean(true), replace_prop: .Some(pulumi.boolean(false)) }, .{ replace_on_changes: ["value"] })?
+    let regular_update = pulumi_replaceonchanges.ResourceB.new("regularUpdate", .{ value: pulumi.boolean(false) }, .{})?
+    let no_change = pulumi_replaceonchanges.ResourceB.new("noChange", .{ value: pulumi.boolean(true) }, .{ replace_on_changes: ["value"] })?
+    let wrong_prop_change = pulumi_replaceonchanges.ResourceA.new("wrongPropChange", .{ value: pulumi.boolean(true), replace_prop: .Some(pulumi.boolean(false)) }, .{ replace_on_changes: ["value"] })?
+    let multiple_prop_replace = pulumi_replaceonchanges.ResourceA.new("multiplePropReplace", .{ value: pulumi.boolean(false), replace_prop: .Some(pulumi.boolean(true)) }, .{ replace_on_changes: ["value", "replaceProp"] })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

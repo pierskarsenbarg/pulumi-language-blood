@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let hide_diffs = pulumi_simple.Resource.new("hideDiffs", .{ value: pulumi.boolean(true) }, .{ hide_diffs: ["value"] })?
+    let not_hide_diffs = pulumi_simple.Resource.new("notHideDiffs", .{ value: pulumi.boolean(true) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

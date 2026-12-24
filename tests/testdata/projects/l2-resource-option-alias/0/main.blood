@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let parent = pulumi_simple.Resource.new("parent", .{ value: pulumi.boolean(true) }, .{})?
+    let alias_urn = pulumi_simple.Resource.new("aliasURN", .{ value: pulumi.boolean(true) }, .{})?
+    let alias_name = pulumi_simple.Resource.new("aliasName", .{ value: pulumi.boolean(true) }, .{})?
+    let alias_no_parent = pulumi_simple.Resource.new("aliasNoParent", .{ value: pulumi.boolean(true) }, .{})?
+    let alias_parent = pulumi_simple.Resource.new("aliasParent", .{ value: pulumi.boolean(true) }, .{ parent: .Some(alias_urn.res.clone()) })?
+    let alias_type = pulumi_component.Custom.new("aliasType", .{ value: pulumi.text("true") }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

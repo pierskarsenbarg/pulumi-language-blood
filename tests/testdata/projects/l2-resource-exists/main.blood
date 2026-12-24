@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_exists.Resource.new("res", .{ value: pulumi.boolean(true) }, .{})?
+    let exists_result: pulumi.Output<pulumi.Any> = pulumi.resource_exists("exists:index:Resource", res.id.any(), [], pulumi_exists.package())?
+    let exists_with_state: pulumi.Output<pulumi.Any> = pulumi.resource_exists("exists:index:Resource", res.id.any(), pulumi.args_of(pulumi.object([("value", pulumi.boolean(true).any())])), pulumi_exists.package())?
+    let missing_with_state: pulumi.Output<pulumi.Any> = pulumi.resource_exists("exists:index:Resource", res.id.any(), pulumi.args_of(pulumi.object([("value", pulumi.boolean(false).any())])), pulumi_exists.package())?
+    pulumi.export("existsResult", exists_result)
+    pulumi.export("existsWithState", exists_with_state)
+    pulumi.export("missingWithState", missing_with_state)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "resource": true,
+  "name": "config-grpc",
+  "version": "1.0.0",
+  "package": "config-grpc",
+  "packageVersion": "1.0.0"
+}

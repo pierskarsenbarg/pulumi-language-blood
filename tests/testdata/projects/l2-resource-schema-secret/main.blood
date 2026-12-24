@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prov_elided = pulumi_output.Provider.new("provElided", .{ elide_unknowns: .Some(pulumi.boolean(true)) }, .{})?
+    let prov_not_elided = pulumi_output.Provider.new("provNotElided", .{}, .{})?
+    let top_level_elided = pulumi_output.Resource.new("topLevelElided", .{ value: pulumi.number(1.0) }, .{ provider: .Some(prov_elided.res.clone()) })?
+    let top_level_not_elided = pulumi_output.Resource.new("topLevelNotElided", .{ value: pulumi.number(1.0) }, .{ provider: .Some(prov_not_elided.res.clone()) })?
+    pulumi.export("topLevelElided", top_level_elided.secret_output)
+    pulumi.export("topLevelNotElided", top_level_not_elided.secret_output)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

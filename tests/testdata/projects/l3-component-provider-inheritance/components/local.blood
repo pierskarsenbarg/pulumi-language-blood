@@ -1,0 +1,27 @@
+namespace app.local
+
+pub struct Args {}
+
+pub struct Local {
+    res: pulumi.Resource,
+    result: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn Local.out(x: Local) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("result", x.result.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> Local
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    let component = pulumi.component("components:index:Local", name, move inputs, move options)?
+    let mlc = pulumi_component.ComponentForeignChild.new("$name-mlc", .{ value: pulumi.boolean(true) }, .{ parent: .Some(component.clone()) })?
+    let out_result: pulumi.Output<pulumi.Any> = mlc.value.any()
+    let out = Local {
+        result: out_result,
+        res: move component,
+    }
+    out.res.finish([("result", out.result.clone())])?
+    move out
+}

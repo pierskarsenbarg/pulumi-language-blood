@@ -1,0 +1,5 @@
+{
+  "pulumi": "/ROOT/artifacts/pulumi-0.1.0",
+  "pulumi_config": "/ROOT/artifacts/pulumi_config-9.0.0",
+  "pulumi_multi_argument_invoke": "/ROOT/artifacts/pulumi_multi_argument_invoke-44.0.0"
+}

@@ -99,12 +99,12 @@ pub fn Map_.get(name: str, id: pulumi.Output<str>, move state: Map_State, move o
     }, id)?)
 }
 
-/// Arguments for [[String]].
-pub struct StringArgs {
+/// Arguments for [[String_]].
+pub struct String_Args {
     value: pulumi.Output<str>,
 }
 
-pub struct String {
+pub struct String_ {
     /// For options that take a resource, such as `parent`.
     res: pulumi.Resource,
     id: pulumi.Output<str>,
@@ -112,8 +112,8 @@ pub struct String {
     value: pulumi.Output<str>,
 }
 
-pub fn String.wrap(move res: pulumi.Resource) -> String needs { pulumi.Engine } {
-    String {
+pub fn String_.wrap(move res: pulumi.Resource) -> String_ needs { pulumi.Engine } {
+    String_ {
         id: res.id.clone(),
         urn: pulumi.text(res.urn),
         value: res.get("value").cast(),
@@ -122,32 +122,32 @@ pub fn String.wrap(move res: pulumi.Resource) -> String needs { pulumi.Engine } 
 }
 
 /// A reference to pass as an argument.
-pub fn String.out(x: String) -> pulumi.Output<String> {
+pub fn String_.out(x: String_) -> pulumi.Output<String_> {
     pulumi.reference(x.res, [
         ("value", x.value.any()),
     ])
 }
 
-/// Creates a String, or updates it to match `args`.
-pub fn String.new(name: str, move args: StringArgs, move options: pulumi.ResourceOptions) -> String
+/// Creates a String_, or updates it to match `args`.
+pub fn String_.new(name: str, move args: String_Args, move options: pulumi.ResourceOptions) -> String_
     needs { pulumi.Engine } fails { pulumi.Error } {
     let es: Vec<pulumi.Entry> = []
     pulumi.put(mut es, "value", args.value)
     let options = pulumi.with_schema(move options, [], [], [])
-    String.wrap(pulumi.register(pulumi.Registration {
+    String_.wrap(pulumi.register(pulumi.Registration {
         r#type: "large:index:String", name: name.clone(), inputs: move es, package: pulumi_large.package(), options: move options,
     })?)
 }
 
-/// What's known about an existing [[String]].
-pub struct StringState {}
+/// What's known about an existing [[String_]].
+pub struct String_State {}
 
-/// Reads a String that already exists, without managing it.
-pub fn String.get(name: str, id: pulumi.Output<str>, move state: StringState, move options: pulumi.ResourceOptions) -> String
+/// Reads a String_ that already exists, without managing it.
+pub fn String_.get(name: str, id: pulumi.Output<str>, move state: String_State, move options: pulumi.ResourceOptions) -> String_
     needs { pulumi.Engine } fails { pulumi.Error } {
     let es: Vec<pulumi.Entry> = []
     let options = pulumi.with_schema(move options, [], [], [])
-    String.wrap(pulumi.read(pulumi.Registration {
+    String_.wrap(pulumi.read(pulumi.Registration {
         r#type: "large:index:String", name: name.clone(), inputs: move es, package: pulumi_large.package(), options: move options,
     }, id)?)
 }

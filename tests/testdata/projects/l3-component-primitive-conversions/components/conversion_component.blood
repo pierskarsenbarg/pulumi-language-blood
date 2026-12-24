@@ -1,0 +1,56 @@
+namespace app.conversion_component
+
+pub struct Args {
+    boolean: pulumi.Output<bool>,
+    float: pulumi.Output<f64>,
+    integer: pulumi.Output<i64>,
+    string: pulumi.Output<str>,
+}
+
+pub struct ConversionComponent {
+    res: pulumi.Resource,
+    boolean: pulumi.Output<pulumi.Any>,
+    float: pulumi.Output<pulumi.Any>,
+    integer: pulumi.Output<pulumi.Any>,
+    string: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn ConversionComponent.out(x: ConversionComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("boolean", x.boolean.clone()), ("float", x.float.clone()), ("integer", x.integer.clone()), ("string", x.string.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> ConversionComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "boolean", args.boolean)
+    pulumi.put(mut inputs, "float", args.float)
+    pulumi.put(mut inputs, "integer", args.integer)
+    pulumi.put(mut inputs, "string", args.string)
+    let component = pulumi.component("components:index:ConversionComponent", name, move inputs, move options)?
+    let boolean: pulumi.Output<bool> = args.boolean
+    let float: pulumi.Output<f64> = args.float
+    let integer: pulumi.Output<i64> = args.integer
+    let string: pulumi.Output<str> = args.string
+    let res = pulumi_primitive.Resource.new("$name-res", .{
+        boolean: boolean.clone(),
+        float: float.clone(),
+        integer: integer.clone(),
+        string: string.clone(),
+        number_array: pulumi.list<f64>([pulumi.number(2.0), pulumi.number(42.0), pulumi.number(6.5)]),
+        boolean_map: pulumi.map<bool>([("fromBool", pulumi.boolean(true)), ("fromString", pulumi.boolean(true))]),
+    }, .{ parent: .Some(component.clone()) })?
+    let out_boolean: pulumi.Output<pulumi.Any> = res.boolean.any()
+    let out_float: pulumi.Output<pulumi.Any> = res.float.any()
+    let out_integer: pulumi.Output<pulumi.Any> = res.integer.any()
+    let out_string: pulumi.Output<pulumi.Any> = res.string.any()
+    let out = ConversionComponent {
+        boolean: out_boolean,
+        float: out_float,
+        integer: out_integer,
+        string: out_string,
+        res: move component,
+    }
+    out.res.finish([("boolean", out.boolean.clone()), ("float", out.float.clone()), ("integer", out.integer.clone()), ("string", out.string.clone())])?
+    move out
+}

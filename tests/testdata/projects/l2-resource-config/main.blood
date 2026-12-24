@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prov = pulumi_config.Provider.new("prov", .{
+        name: pulumi.text("my config"),
+        plugin_download_url: .Some(pulumi.text("not the same as the pulumi resource option")),
+    }, .{})?
+    let res = pulumi_config.Resource.new("res", .{ text: prov.version.clone() }, .{})?
+    pulumi.export("pluginDownloadURL", prov.plugin_download_url)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

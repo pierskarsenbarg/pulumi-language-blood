@@ -1,0 +1,22 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let first = pulumi_snake_names.cool_module.SomeResource.new("first", .{
+        the_input: pulumi.boolean(true),
+        nested: pulumi_snake_names.cool_module.NestedInput { nested_value: pulumi.text("nested") }.out(),
+    }, .{})?
+    pulumi.export("theOutput", first.the_output)
+    let third = pulumi_snake_names.cool_module.AnotherResource.new("third", .{
+        the_input: pulumi_snake_names.cool_module.some_data(.{
+            the_input: first.the_output.get("someKey").at(0).get("nested_output").cast(),
+            nested: pulumi.list<pulumi_snake_names.cool_module.Entry>([pulumi_snake_names.cool_module.Entry { value: pulumi.text("fuzz") }.out()]),
+        }, .{})?.get("nested_output").at(0).get("key").get("value").cast(),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

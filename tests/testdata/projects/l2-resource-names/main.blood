@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res1 = pulumi_names.ResMap.new("res1", .{ value: pulumi.boolean(true) }, .{})?
+    let res2 = pulumi_names.ResArray.new("res2", .{ value: pulumi.boolean(true) }, .{})?
+    let res3 = pulumi_names.ResList.new("res3", .{ value: pulumi.boolean(true) }, .{})?
+    let res4 = pulumi_names.ResResource.new("res4", .{ value: pulumi.boolean(true) }, .{})?
+    let res5 = pulumi_names.mod.Res.new("res5", .{ value: pulumi.boolean(true) }, .{})?
+    let res6 = pulumi_names.mod.nested.Res.new("res6", .{ value: pulumi.boolean(true) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_primitive.Resource.new("res", .{
+        boolean: pulumi.boolean(true),
+        float: pulumi.number(3.14),
+        integer: pulumi.integer(42),
+        string: pulumi.text("hello"),
+        number_array: pulumi.list<f64>([pulumi.number(-1.0), pulumi.number(0.0), pulumi.number(1.0)]),
+        boolean_map: pulumi.map<bool>([("t", pulumi.boolean(true)), ("f", pulumi.boolean(false))]),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

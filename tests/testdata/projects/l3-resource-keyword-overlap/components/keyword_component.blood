@@ -1,0 +1,33 @@
+namespace app.keyword_component
+
+pub struct Args {
+    /// An input passed to the component
+    input: pulumi.Output<bool>,
+}
+
+pub struct KeywordComponent {
+    res: pulumi.Resource,
+    result: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn KeywordComponent.out(x: KeywordComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("result", x.result.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> KeywordComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "input", args.input)
+    let component = pulumi.component("components:index:KeywordComponent", name, move inputs, move options)?
+    let input: pulumi.Output<bool> = args.input
+    let this = pulumi_simple.Resource.new("$name-this", .{ value: input.clone() }, .{ parent: .Some(component.clone()) })?
+    let parent = pulumi_simple.Resource.new("$name-parent", .{ value: this.value.clone() }, .{ parent: .Some(component.clone()) })?
+    let out_result: pulumi.Output<pulumi.Any> = parent.value.any()
+    let out = KeywordComponent {
+        result: out_result,
+        res: move component,
+    }
+    out.res.finish([("result", out.result.clone())])?
+    move out
+}

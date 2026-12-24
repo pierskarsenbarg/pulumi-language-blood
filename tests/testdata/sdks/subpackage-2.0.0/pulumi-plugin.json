@@ -1,0 +1,12 @@
+{
+  "resource": true,
+  "name": "parameterized",
+  "version": "1.2.3",
+  "parameterization": {
+    "name": "subpackage",
+    "version": "2.0.0",
+    "value": "SGVsbG9Xb3JsZA=="
+  },
+  "package": "subpackage",
+  "packageVersion": "2.0.0"
+}

@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let failing_hook = pulumi.Hook.resource("failingHook", [pulumi.text("false").any()], .{ on_dry_run: false, ignore_errors: true })?
+    let res = pulumi_simple.Resource.new("res", .{ value: pulumi.boolean(true) }, .{ hooks: [(.AfterCreate, [failing_hook.clone()])] })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,5 @@
+{
+  "pulumi": "/ROOT/artifacts/pulumi-0.1.0",
+  "pulumi_optionalprimitive": "/ROOT/artifacts/pulumi_optionalprimitive-34.0.0",
+  "pulumi_primitive": "/ROOT/artifacts/pulumi_primitive-7.0.0"
+}

@@ -1,0 +1,50 @@
+namespace app.converted
+
+pub struct Args {
+    boolean: pulumi.Output<bool>,
+    float: pulumi.Output<f64>,
+    integer: pulumi.Output<i64>,
+    string: pulumi.Output<str>,
+    number_array: pulumi.Output<Vec<f64>>,
+    boolean_map: pulumi.Output<Map<str, bool>>,
+}
+
+pub struct Converted {
+    res: pulumi.Resource,
+}
+
+/// A reference to pass as an argument.
+pub fn Converted.out(x: Converted) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> Converted
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "boolean", args.boolean)
+    pulumi.put(mut inputs, "float", args.float)
+    pulumi.put(mut inputs, "integer", args.integer)
+    pulumi.put(mut inputs, "string", args.string)
+    pulumi.put(mut inputs, "numberArray", args.number_array)
+    pulumi.put(mut inputs, "booleanMap", args.boolean_map)
+    let component = pulumi.component("components:index:Converted", name, move inputs, move options)?
+    let boolean: pulumi.Output<bool> = args.boolean
+    let float: pulumi.Output<f64> = args.float
+    let integer: pulumi.Output<i64> = args.integer
+    let string: pulumi.Output<str> = args.string
+    let number_array: pulumi.Output<Vec<f64>> = args.number_array
+    let boolean_map: pulumi.Output<Map<str, bool>> = args.boolean_map
+    let res = pulumi_primitive.Resource.new("$name-res", .{
+        boolean: boolean.clone(),
+        float: float.clone(),
+        integer: integer.clone(),
+        string: string.clone(),
+        number_array: number_array.clone(),
+        boolean_map: boolean_map.clone(),
+    }, .{ parent: .Some(component.clone()) })?
+    let out = Converted {
+        res: move component,
+    }
+    out.res.finish([])?
+    move out
+}

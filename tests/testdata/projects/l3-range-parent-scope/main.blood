@@ -1,0 +1,21 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prefix: pulumi.Output<str> = pulumi.config("prefix", "string")?.cast()
+    let item_range = pulumi.integer(2)
+    let item_list: Vec<pulumi.Output<pulumi.Any>> = []
+    for item2 in item_range.each() {
+        let one = pulumi_nestedobject.Target.new("item-${pulumi.key_text(item2.key)}", .{
+            name: pulumi.interpolate([prefix.any(), pulumi.text("-").any(), item2.value.clone()]),
+        }, .{})?
+        item_list.push(one.out().any())
+    }
+    let item: pulumi.Output<pulumi.Any> = pulumi.gather(item_range, move item_list)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

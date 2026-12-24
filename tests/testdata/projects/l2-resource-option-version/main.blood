@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let with_v2 = pulumi_simple.Resource.new("withV2", .{ value: pulumi.boolean(true) }, .{ version: "2.0.0" })?
+    let with_v26 = pulumi_simple.Resource.new("withV26", .{ value: pulumi.boolean(false) }, .{ version: "26.0.0" })?
+    let with_default = pulumi_simple.Resource.new("withDefault", .{ value: pulumi.boolean(true) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

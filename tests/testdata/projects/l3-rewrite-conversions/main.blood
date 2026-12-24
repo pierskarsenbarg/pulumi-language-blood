@@ -1,0 +1,37 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let direct = pulumi_primitive.Resource.new("direct", .{
+        boolean: pulumi.to_boolean(pulumi.text("true")),
+        float: pulumi.to_number(pulumi.text("3.14")),
+        integer: pulumi.to_integer(pulumi.text("42")),
+        string: pulumi.to_text(pulumi.boolean(false)),
+        number_array: pulumi.list<f64>([
+            pulumi.to_number(pulumi.text("-1")),
+            pulumi.to_number(pulumi.text("0")),
+            pulumi.to_number(pulumi.text("1")),
+        ]),
+        boolean_map: pulumi.map<bool>([
+            ("t", pulumi.to_boolean(pulumi.text("true"))),
+            ("f", pulumi.to_boolean(pulumi.text("false"))),
+        ]),
+    }, .{})?
+    let converted = app.converted.new("converted", .{
+        boolean: pulumi.to_boolean(pulumi.text("false")),
+        float: pulumi.to_number(pulumi.text("2.5")),
+        integer: pulumi.to_integer(pulumi.text("7")),
+        string: pulumi.to_text(pulumi.boolean(true)),
+        number_array: pulumi.list<f64>([pulumi.to_number(pulumi.text("10")), pulumi.to_number(pulumi.text("11"))]),
+        boolean_map: pulumi.map<bool>([
+            ("left", pulumi.to_boolean(pulumi.text("true"))),
+            ("right", pulumi.to_boolean(pulumi.text("false"))),
+        ]),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

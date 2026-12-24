@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let provider = pulumi_simple_invoke.Provider.new("provider", .{}, .{})?
+    let parent = pulumi_simple_invoke.StringResource.new("parent", .{ text: pulumi.text("parent") }, .{ provider: .Some(provider.res.clone()) })?
+    let child = pulumi_simple_invoke.StringResource.new("child", .{ text: pulumi.text("child") }, .{ parent: .Some(parent.res.clone()) })?
+    let parent_data: pulumi.Output<pulumi_simple_invoke.MyInvokeResult> = pulumi_simple_invoke.my_invoke(.{ value: pulumi.text("parent") }, .{ parent: .Some(parent.res.clone()) })?
+    let child_data: pulumi.Output<pulumi_simple_invoke.MyInvokeResult> = pulumi_simple_invoke.my_invoke(.{ value: pulumi.text("child") }, .{ parent: .Some(child.res.clone()) })?
+    pulumi.export("parentResult", parent_data.get("result"))
+    pulumi.export("childResult", child_data.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

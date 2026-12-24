@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let create_timeout: pulumi.Output<str> = pulumi.config("createTimeout", "string")?.cast()
+    let no_timeouts = pulumi_simple.Resource.new("noTimeouts", .{ value: pulumi.boolean(true) }, .{})?
+    let create_only = pulumi_simple.Resource.new("createOnly", .{ value: pulumi.boolean(true) }, .{ timeouts: .Some(.{ create: "5m" }) })?
+    let update_only = pulumi_simple.Resource.new("updateOnly", .{ value: pulumi.boolean(true) }, .{ timeouts: .Some(.{ update: "10m" }) })?
+    let delete_only = pulumi_simple.Resource.new("deleteOnly", .{ value: pulumi.boolean(true) }, .{ timeouts: .Some(.{ delete: "3m" }) })?
+    let read_only = pulumi_simple.Resource.new("readOnly", .{ value: pulumi.boolean(true) }, .{ timeouts: .Some(.{ read: "9m" }) })?
+    let all_timeouts = pulumi_simple.Resource.new("allTimeouts", .{ value: pulumi.boolean(true) }, .{ timeouts: .Some(.{ create: "2m", update: "4m", delete: "1m", read: "5m" }) })?
+    let config_timeout = pulumi_simple.Resource.new("configTimeout", .{ value: pulumi.boolean(true) }, .{ timeouts: .Some(.{ create: pulumi.known_text(create_timeout) }) })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

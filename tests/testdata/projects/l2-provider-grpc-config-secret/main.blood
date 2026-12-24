@@ -1,0 +1,32 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let config_grpc_provider = pulumi_config_grpc.Provider.new("config_grpc_provider", .{
+        string1: .Some(pulumi_config_grpc.to_secret(.{ string1: .Some(pulumi.text("SECRET")) }, .{})?.get("string1").cast()),
+        int1: .Some(pulumi_config_grpc.to_secret(.{ int1: .Some(pulumi.integer(1234567890)) }, .{})?.get("int1").cast()),
+        num1: .Some(pulumi_config_grpc.to_secret(.{ num1: .Some(pulumi.number(123456.789)) }, .{})?.get("num1").cast()),
+        bool1: .Some(pulumi_config_grpc.to_secret(.{ bool1: .Some(pulumi.boolean(true)) }, .{})?.get("bool1").cast()),
+        list_string1: .Some(pulumi_config_grpc.to_secret(.{
+            list_string1: .Some(pulumi.list<str>([pulumi.text("SECRET"), pulumi.text("SECRET2")])),
+        }, .{})?.get("listString1").cast()),
+        list_string2: .Some(pulumi.list<str>([
+            pulumi.text("VALUE"),
+            pulumi_config_grpc.to_secret(.{ string1: .Some(pulumi.text("SECRET")) }, .{})?.get("string1").cast(),
+        ])),
+        map_string2: .Some(pulumi.map<str>([
+            ("key1", pulumi.text("value1")),
+            ("key2", pulumi_config_grpc.to_secret(.{ string1: .Some(pulumi.text("SECRET")) }, .{})?.get("string1").cast()),
+        ])),
+        obj_string2: .Some(pulumi_config_grpc.Tstring2 {
+            x: .Some(pulumi_config_grpc.to_secret(.{ string1: .Some(pulumi.text("SECRET")) }, .{})?.get("string1").cast()),
+        }.out()),
+    }, .{})?
+    let config = pulumi_config_grpc.ConfigFetcher.new("config", .{}, .{ provider: .Some(config_grpc_provider.res.clone()) })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

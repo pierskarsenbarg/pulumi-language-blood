@@ -1,0 +1,16 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let explicit_prov = pulumi_call.Provider.new("explicitProv", .{ value: pulumi.text("explicitProvValue") }, .{})?
+    let explicit_res = pulumi_call.Custom.new("explicitRes", .{ value: pulumi.text("explicitValue") }, .{ provider: .Some(explicit_prov.res.clone()) })?
+    pulumi.export("explicitProviderValue", explicit_res.provider_value()?.get("result"))
+    pulumi.export("explicitProvFromIdentity", explicit_prov.identity()?.get("result"))
+    pulumi.export("explicitProvFromPrefixed", explicit_prov.prefixed(.{ prefix: pulumi.text("call-prefix-") })?.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

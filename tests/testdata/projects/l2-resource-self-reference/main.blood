@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let root = pulumi_selfref.Node.new("root", .{}, .{})?
+    let child = pulumi_selfref.Node.new("child", .{
+        parent: .Some(root.out()),
+        parents: .Some(pulumi.list<pulumi_selfref.Node>([root.out()])),
+        named_parents: .Some(pulumi.map<pulumi_selfref.Node>([("root", root.out())])),
+        parent_or_name: .Some(root.out().any()),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

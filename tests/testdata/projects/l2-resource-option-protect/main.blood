@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let protected = pulumi_simple.Resource.new("protected", .{ value: pulumi.boolean(true) }, .{ protect: .Some(true) })?
+    let unprotected = pulumi_simple.Resource.new("unprotected", .{ value: pulumi.boolean(true) }, .{ protect: .Some(false) })?
+    let defaulted = pulumi_simple.Resource.new("defaulted", .{ value: pulumi.boolean(true) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

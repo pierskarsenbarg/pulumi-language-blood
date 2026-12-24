@@ -1,0 +1,12 @@
+{
+  "resource": true,
+  "name": "parameterized",
+  "version": "1.2.3",
+  "parameterization": {
+    "name": "byepackage",
+    "version": "2.0.0",
+    "value": "R29vZGJ5ZVdvcmxk"
+  },
+  "package": "byepackage",
+  "packageVersion": "2.0.0"
+}

@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res_explicit = pulumi_primitive_defaults.Resource.new("resExplicit", .{
+        boolean: .Some(pulumi.boolean(true)),
+        float: .Some(pulumi.number(3.14)),
+        integer: .Some(pulumi.integer(42)),
+        string: .Some(pulumi.text("hello")),
+    }, .{})?
+    let res_defaulted = pulumi_primitive_defaults.Resource.new("resDefaulted", .{}, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

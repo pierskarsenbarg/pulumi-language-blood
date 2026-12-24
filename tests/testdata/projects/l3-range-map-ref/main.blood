@@ -1,0 +1,24 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let item_map: pulumi.Output<Map<str, str>> = pulumi.config("itemMap", "object")?.cast()
+    let map_resource_range = item_map.clone()
+    let map_resource_list: Vec<(pulumi.Output<pulumi.Any>, pulumi.Output<pulumi.Any>)> = []
+    for item in map_resource_range.each() {
+        let one = pulumi_nestedobject.Target.new("mapResource-${pulumi.key_text(item.key)}", .{
+            name: pulumi.interpolate([item.key.clone(), pulumi.text("=").any(), item.value.clone()]),
+        }, .{})?
+        map_resource_list.push((item.key.clone(), one.out().any()))
+    }
+    let map_resource: pulumi.Output<pulumi.Any> = pulumi.gather_map(map_resource_range, move map_resource_list)
+    let map_target = pulumi_nestedobject.Target.new("mapTarget", .{
+        name: pulumi.interpolate([map_resource.get("k1").get("name"), pulumi.text("+").any()]),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

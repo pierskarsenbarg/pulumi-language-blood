@@ -1,0 +1,28 @@
+namespace app.invoke_component
+
+pub struct Args {}
+
+pub struct InvokeComponent {
+    res: pulumi.Resource,
+    result: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn InvokeComponent.out(x: InvokeComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("result", x.result.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> InvokeComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    let component = pulumi.component("components:index:InvokeComponent", name, move inputs, move options)?
+    let greeting: pulumi.Output<pulumi_multi_argument_invoke.MultiArgumentInvokeResult> = pulumi_multi_argument_invoke.multi_argument_invoke(.{ first: pulumi.text("hello") }, .{ parent: .Some(component.clone()) })?
+    let provider_config: pulumi.Output<pulumi_config.GetConfigResult> = pulumi_config.get_config(.{ text: greeting.get("result").cast() }, .{ parent: .Some(component.clone()) })?
+    let out_result: pulumi.Output<pulumi.Any> = provider_config.get("text")
+    let out = InvokeComponent {
+        result: out_result,
+        res: move component,
+    }
+    out.res.finish([("result", out.result.clone())])?
+    move out
+}

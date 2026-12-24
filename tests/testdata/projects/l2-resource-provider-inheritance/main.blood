@@ -1,0 +1,31 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let provider = pulumi_simple.Provider.new("provider", .{}, .{})?
+    let parent1 = pulumi_simple.Resource.new("parent1", .{ value: pulumi.boolean(true) }, .{ provider: .Some(provider.res.clone()) })?
+    let child1 = pulumi_simple.Resource.new("child1", .{ value: pulumi.boolean(true) }, .{ parent: .Some(parent1.res.clone()) })?
+    let parent2 = pulumi_primitive.Resource.new("parent2", .{
+        boolean: pulumi.boolean(false),
+        float: pulumi.number(0.0),
+        integer: pulumi.integer(0),
+        string: pulumi.text(""),
+        number_array: pulumi.empty_list().cast(),
+        boolean_map: pulumi.empty_object().cast(),
+    }, .{})?
+    let child2 = pulumi_simple.Resource.new("child2", .{ value: pulumi.boolean(true) }, .{ parent: .Some(parent2.res.clone()) })?
+    let child3 = pulumi_primitive.Resource.new("child3", .{
+        boolean: pulumi.boolean(false),
+        float: pulumi.number(0.0),
+        integer: pulumi.integer(0),
+        string: pulumi.text(""),
+        number_array: pulumi.empty_list().cast(),
+        boolean_map: pulumi.empty_object().cast(),
+    }, .{ parent: .Some(parent1.res.clone()) })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

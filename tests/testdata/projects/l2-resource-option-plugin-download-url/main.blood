@@ -1,0 +1,17 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let with_default_url = pulumi_simple.Resource.new("withDefaultURL", .{ value: pulumi.boolean(true) }, .{})?
+    let with_explicit_default_url = pulumi_simple.Resource.new("withExplicitDefaultURL", .{ value: pulumi.boolean(true) }, .{
+        plugin_download_url: "https://github.com/pulumi/pulumi-simple/releases/v$${VERSION}",
+    })?
+    let with_custom_url1 = pulumi_simple.Resource.new("withCustomURL1", .{ value: pulumi.boolean(true) }, .{ plugin_download_url: "https://custom.pulumi.test/provider1" })?
+    let with_custom_url2 = pulumi_simple.Resource.new("withCustomURL2", .{ value: pulumi.boolean(false) }, .{ plugin_download_url: "https://custom.pulumi.test/provider2" })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

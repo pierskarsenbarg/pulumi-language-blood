@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    pulumi.export("result", pulumi_simple_invoke.invoke_with_default(.{}, .{})?.get("result"))
+    pulumi.export("explicitResult", pulumi_simple_invoke.invoke_with_default(.{ value: .Some(pulumi.text("explicit")) }, .{})?.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

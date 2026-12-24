@@ -1,0 +1,25 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_secret.Resource.new("res", .{
+        private: pulumi.text("closed"),
+        public: pulumi.text("open"),
+        private_data: pulumi_secret.Data { private: pulumi.text("closed"), public: pulumi.text("open") }.out(),
+        public_data: pulumi_secret.Data { private: pulumi.text("closed"), public: pulumi.text("open") }.out(),
+        private_array: pulumi.list<str>([pulumi.text("closed")]),
+        private_map: pulumi.map<str>([("key", pulumi.text("closed"))]),
+        private_data_array: pulumi.list<pulumi_secret.Data>([
+            pulumi_secret.Data { private: pulumi.text("closed"), public: pulumi.text("open") }.out(),
+        ]),
+        private_data_map: pulumi.map<pulumi_secret.Data>([
+            ("key", pulumi_secret.Data { private: pulumi.text("closed"), public: pulumi.text("open") }.out()),
+        ]),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let independent = pulumi_simple.Resource.new("independent", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("recovered", (try { pulumi_fail_on_create.fail_(.{ value: independent.value.clone() }, .{})?.get("message") } catch { e => { let error = pulumi.text(e.text())
+        pulumi.interpolate([pulumi.text("recovered: ").any(), error.any()]).any() } }))
+    let recovered_value = pulumi_simple.Resource.new("recovered_value", .{
+        value: (try { pulumi_fail_on_create.fail_(.{ value: independent.value.clone() }, .{})?.get("value") } catch { e => { let error2 = pulumi.text(e.text())
+            pulumi.ne(error2, pulumi.text("")) } }).cast(),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,15 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    pulumi.export("secret", pulumi_scalar_returns.invoke_secret(.{ value: pulumi.text("goodbye") }, .{})?)
+    pulumi.export("array", pulumi_scalar_returns.invoke_array(.{ value: pulumi.text("the word") }, .{})?)
+    pulumi.export("map", pulumi_scalar_returns.invoke_map(.{ value: pulumi.text("hello") }, .{})?)
+    pulumi.export("secretMap", pulumi_scalar_returns.invoke_map(.{ value: pulumi.text("secret") }, .{})?)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

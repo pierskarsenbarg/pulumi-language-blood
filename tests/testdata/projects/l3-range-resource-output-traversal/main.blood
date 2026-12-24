@@ -1,0 +1,31 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let container = pulumi_nestedobject.Container.new("container", .{ inputs: pulumi.list<str>([pulumi.text("alpha"), pulumi.text("bravo")]) }, .{})?
+    let map_container = pulumi_nestedobject.MapContainer.new("mapContainer", .{
+        tags: pulumi.map<str>([("k1", pulumi.text("charlie")), ("k2", pulumi.text("delta"))]),
+    }, .{})?
+    let list_output_range = container.details.clone()
+    let list_output_list: Vec<pulumi.Output<pulumi.Any>> = []
+    for item in list_output_range.each() {
+        let one = pulumi_nestedobject.Target.new("listOutput-${pulumi.key_text(item.key)}", .{ name: item.value.get("value").cast() }, .{})?
+        list_output_list.push(one.out().any())
+    }
+    let list_output: pulumi.Output<pulumi.Any> = pulumi.gather(list_output_range, move list_output_list)
+    let map_output_range = map_container.tags.clone()
+    let map_output_list: Vec<(pulumi.Output<pulumi.Any>, pulumi.Output<pulumi.Any>)> = []
+    for item2 in map_output_range.each() {
+        let one = pulumi_nestedobject.Target.new("mapOutput-${pulumi.key_text(item2.key)}", .{
+            name: pulumi.interpolate([item2.key.clone(), pulumi.text("=>").any(), item2.value.clone()]),
+        }, .{})?
+        map_output_list.push((item2.key.clone(), one.out().any()))
+    }
+    let map_output: pulumi.Output<pulumi.Any> = pulumi.gather_map(map_output_range, move map_output_list)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

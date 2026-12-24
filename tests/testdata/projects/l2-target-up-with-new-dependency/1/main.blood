@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let target_only = pulumi_simple.Resource.new("targetOnly", .{ value: pulumi.boolean(true) }, .{})?
+    let dep = pulumi_simple.Resource.new("dep", .{ value: pulumi.boolean(true) }, .{})?
+    let unrelated = pulumi_simple.Resource.new("unrelated", .{ value: pulumi.boolean(true) }, .{ depends_on: [dep.out().any()] })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

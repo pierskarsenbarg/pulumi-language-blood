@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let example1 = pulumi_hipackage.HelloWorld.new("example1", .{}, .{})?
+    let example_component1 = pulumi_hipackage.HelloWorldComponent.new("exampleComponent1", .{}, .{})?
+    pulumi.export("parameterValue1", example1.parameter_value)
+    pulumi.export("parameterValueFromComponent1", example_component1.parameter_value)
+    let example2 = pulumi_byepackage.GoodbyeWorld.new("example2", .{}, .{})?
+    let example_component2 = pulumi_byepackage.GoodbyeWorldComponent.new("exampleComponent2", .{}, .{})?
+    pulumi.export("parameterValue2", example2.parameter_value)
+    pulumi.export("parameterValueFromComponent2", example_component2.parameter_value)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

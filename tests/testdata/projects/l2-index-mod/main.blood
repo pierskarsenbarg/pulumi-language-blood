@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res1 = pulumi_index_mod.index_mine.Resource.new("res1", .{
+        text: pulumi_index_mod.index_mine.concat_world(.{ value: pulumi.text("hello") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out1", res1.call(.{ input: pulumi.text("x") })?.get("output"))
+    let res2 = pulumi_index_mod.index_mine.nested.Resource.new("res2", .{
+        text: pulumi_index_mod.index_mine.nested.concat_world(.{ value: pulumi.text("goodbye") }, .{})?.get("result").cast(),
+    }, .{})?
+    pulumi.export("out2", res2.call(.{ input: pulumi.text("xx") })?.get("output"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

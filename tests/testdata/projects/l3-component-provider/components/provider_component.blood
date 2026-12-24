@@ -1,0 +1,32 @@
+namespace app.provider_component
+
+pub struct Args {
+    text: pulumi.Output<str>,
+}
+
+pub struct ProviderComponent {
+    res: pulumi.Resource,
+    result: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn ProviderComponent.out(x: ProviderComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("result", x.result.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> ProviderComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "text", args.text)
+    let component = pulumi.component("components:index:ProviderComponent", name, move inputs, move options)?
+    let text: pulumi.Output<str> = args.text
+    let prov = pulumi_config.Provider.new("$name-prov", .{ name: pulumi.text("my config") }, .{ parent: .Some(component.clone()) })?
+    let res = pulumi_config.Resource.new("$name-res", .{ text: text.clone() }, .{ parent: .Some(component.clone()), provider: .Some(prov.res.clone()) })?
+    let out_result: pulumi.Output<pulumi.Any> = res.text.any()
+    let out = ProviderComponent {
+        result: out_result,
+        res: move component,
+    }
+    out.res.finish([("result", out.result.clone())])?
+    move out
+}

@@ -1,0 +1,15 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res1 = pulumi_simple.Resource.new("res1", .{ value: pulumi.boolean(true) }, .{})?
+    let local_var: pulumi.Output<bool> = res1.value.clone()
+    let res2 = pulumi_simple.Resource.new("res2", .{ value: local_var.clone() }, .{})?
+    pulumi.export("out", res2.value)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

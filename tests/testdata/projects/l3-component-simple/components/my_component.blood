@@ -1,0 +1,32 @@
+namespace app.my_component
+
+pub struct Args {
+    /// A simple input
+    input: pulumi.Output<bool>,
+}
+
+pub struct MyComponent {
+    res: pulumi.Resource,
+    output: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn MyComponent.out(x: MyComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("output", x.output.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> MyComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "input", args.input)
+    let component = pulumi.component("components:index:MyComponent", name, move inputs, move options)?
+    let input: pulumi.Output<bool> = args.input
+    let res = pulumi_simple.Resource.new("$name-res", .{ value: input.clone() }, .{ parent: .Some(component.clone()) })?
+    let out_output: pulumi.Output<pulumi.Any> = res.value.any()
+    let out = MyComponent {
+        output: out_output,
+        res: move component,
+    }
+    out.res.finish([("output", out.output.clone())])?
+    move out
+}

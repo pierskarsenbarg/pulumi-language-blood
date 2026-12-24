@@ -1,0 +1,9 @@
+Package {
+    name: "app"
+    entry: "app.main"
+    deps: [
+        Dep { name: "pulumi", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "pulumi_pick", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "pulumi_simple_invoke", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+    ]
+}

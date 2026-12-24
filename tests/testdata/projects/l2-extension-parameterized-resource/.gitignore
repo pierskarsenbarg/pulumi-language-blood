@@ -1,3 +1,4 @@
 /.blood/
 /bin/
-/sdks/
+/sdks/pulumi/
+/sdks/pulumi_*/

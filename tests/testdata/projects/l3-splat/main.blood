@@ -1,0 +1,58 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let source = pulumi_nestedobject.Container.new("source", .{ inputs: pulumi.list<str>([pulumi.text("a"), pulumi.text("b")]) }, .{})?
+    let source2 = source.details.clone()
+    let built: Vec<pulumi.Output<pulumi.Any>> = []
+    for item in source2.each_splat() {
+        built.push(item.value.get("value"))
+    }
+    let sink = pulumi_nestedobject.Container.new("sink", .{ inputs: pulumi.gather(source2, move built).cast() }, .{})?
+    let set_optional = pulumi_optional_primitive_ref.Resource.new("setOptional", .{
+        data: pulumi_optional_primitive_ref.Data {}.out(),
+        optional_data: .Some(pulumi_optional_primitive_ref.Data { string: .Some(pulumi.text("set")) }.out()),
+    }, .{})?
+    let unset_optional = pulumi_optional_primitive_ref.Resource.new("unsetOptional", .{ data: pulumi_optional_primitive_ref.Data {}.out() }, .{})?
+    let source3 = set_optional.optional_data.clone()
+    let built2: Vec<pulumi.Output<pulumi.Any>> = []
+    for item2 in source3.each_splat() {
+        built2.push(item2.value.get("string"))
+    }
+    pulumi.export("setOptionalSplat", pulumi.gather(source3, move built2))
+    let source4 = unset_optional.optional_data.clone()
+    let built3: Vec<pulumi.Output<pulumi.Any>> = []
+    for item3 in source4.each_splat() {
+        built3.push(item3.value.get("string"))
+    }
+    pulumi.export("unsetOptionalSplat", pulumi.gather(source4, move built3))
+    let list = pulumi_optional_primitive_ref.Resource.new("list", .{
+        data: pulumi_optional_primitive_ref.Data {}.out(),
+        data_list: .Some(pulumi.list<pulumi_optional_primitive_ref.Data>([
+            pulumi_optional_primitive_ref.Data { string: .Some(pulumi.text("set")) }.out(),
+            pulumi_optional_primitive_ref.Data {}.out(),
+        ])),
+    }, .{})?
+    let source5 = list.data_list.clone()
+    let built4: Vec<pulumi.Output<pulumi.Any>> = []
+    for item4 in source5.each_splat() {
+        built4.push(item4.value.get("string"))
+    }
+    pulumi.export("listSplat", pulumi.gather(source5, move built4))
+    let empty_list = pulumi_optional_primitive_ref.Resource.new("emptyList", .{
+        data: pulumi_optional_primitive_ref.Data {}.out(),
+        data_list: .Some(pulumi.empty_list().cast()),
+    }, .{})?
+    let source6 = empty_list.data_list.clone()
+    let built5: Vec<pulumi.Output<pulumi.Any>> = []
+    for item5 in source6.each_splat() {
+        built5.push(item5.value.get("string"))
+    }
+    pulumi.export("emptyListSplat", pulumi.gather(source6, move built5))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

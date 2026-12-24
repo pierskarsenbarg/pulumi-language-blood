@@ -1,0 +1,24 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prov = pulumi_output.Provider.new("prov", .{ elide_unknowns: .Some(pulumi.boolean(true)) }, .{})?
+    let unknown = pulumi_output.Resource.new("unknown", .{ value: pulumi.number(1.0) }, .{ provider: .Some(prov.res.clone()) })?
+    let complex = pulumi_output.ComplexResource.new("complex", .{ value: pulumi.number(1.0) }, .{ provider: .Some(prov.res.clone()) })?
+    let res = pulumi_simple.Resource.new("res", .{ value: pulumi.eq(unknown.output, pulumi.text("hello")).cast() }, .{})?
+    let res_array = pulumi_simple.Resource.new("resArray", .{ value: pulumi.eq(complex.output_array.at(0), pulumi.text("hello")).cast() }, .{})?
+    let res_map = pulumi_simple.Resource.new("resMap", .{ value: pulumi.eq(complex.output_map.get("x"), pulumi.text("hello")).cast() }, .{})?
+    let res_object = pulumi_simple.Resource.new("resObject", .{
+        value: pulumi.eq(complex.output_object.get("output"), pulumi.text("hello")).cast(),
+    }, .{})?
+    pulumi.export("out", unknown.output)
+    pulumi.export("outArray", complex.output_array.at(0))
+    pulumi.export("outMap", complex.output_map.get("x"))
+    pulumi.export("outObject", complex.output_object.get("output"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

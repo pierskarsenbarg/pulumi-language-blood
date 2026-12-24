@@ -1,0 +1,5 @@
+{
+  "pulumi": "/ROOT/artifacts/pulumi-0.1.0",
+  "pulumi_byepackage": "/ROOT/artifacts/pulumi_byepackage-2.0.0",
+  "pulumi_hipackage": "/ROOT/artifacts/pulumi_hipackage-2.0.0"
+}

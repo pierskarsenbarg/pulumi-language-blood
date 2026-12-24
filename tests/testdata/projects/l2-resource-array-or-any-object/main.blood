@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let object_list = pulumi_array_or_any.ObjectList.new("objectList", .{
+        values: pulumi.list<pulumi_array_or_any.Item>([
+            pulumi_array_or_any.Item { item_name: pulumi.text("first") }.out(),
+            pulumi_array_or_any.Item { item_name: pulumi.text("second") }.out(),
+        ]).any(),
+    }, .{})?
+    let object_any = pulumi_array_or_any.ObjectList.new("objectAny", .{ values: pulumi.object([("any", pulumi.boolean(true).any())]) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

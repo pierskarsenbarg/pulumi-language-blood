@@ -1,0 +1,21 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let first = pulumi_constant.Resource.new("first", .{
+        kind: .Some(pulumi.text("Constant")),
+        flag: .Some(pulumi.boolean(true)),
+        count: .Some(pulumi.integer(3)),
+        ratio: .Some(pulumi.number(1.5)),
+    }, .{})?
+    pulumi.export("kind", first.kind)
+    pulumi.export("flag", first.flag)
+    pulumi.export("count", first.count)
+    pulumi.export("ratio", first.ratio)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

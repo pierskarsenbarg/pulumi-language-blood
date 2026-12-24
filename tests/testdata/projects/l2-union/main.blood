@@ -1,0 +1,27 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let string_or_integer_example1 = pulumi_union.Example.new("stringOrIntegerExample1", .{ string_or_integer_property: .Some(pulumi.integer(42).any()) }, .{})?
+    let string_or_integer_example2 = pulumi_union.Example.new("stringOrIntegerExample2", .{ string_or_integer_property: .Some(pulumi.text("forty two").any()) }, .{})?
+    let map_map_union_example = pulumi_union.Example.new("mapMapUnionExample", .{
+        map_map_union_property: .Some(pulumi.map<Map<str, pulumi.Any>>([("key1", pulumi.object([("key1a", pulumi.text("value1a").any())]).cast())])),
+    }, .{})?
+    pulumi.export("mapMapUnionOutput", map_map_union_example.map_map_union_property)
+    let string_enum_union_list_example = pulumi_union.Example.new("stringEnumUnionListExample", .{
+        string_enum_union_list_property: .Some(pulumi.array([
+            pulumi.text("Listen").any(),
+            pulumi.text("Send").any(),
+            pulumi.text("NotAnEnumValue").any(),
+        ])),
+    }, .{})?
+    let safe_enum_example = pulumi_union.Example.new("safeEnumExample", .{ typed_enum_property: .Some(pulumi.text("Block").any()) }, .{})?
+    let enum_output_example = pulumi_union.EnumOutput.new("enumOutputExample", .{ name: pulumi.text("example") }, .{})?
+    let output_enum_example = pulumi_union.Example.new("outputEnumExample", .{ typed_enum_property: .Some(enum_output_example.type_.any()) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

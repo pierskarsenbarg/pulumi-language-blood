@@ -117,4 +117,6 @@ go test ./tests -run 'TestConformance/l1-'
 PULUMI_ACCEPT=1 go test ./tests     # rewrite the generated code in tests/testdata
 ```
 
+Blood passes 200 of Pulumi's 224 language conformance tests. The other 24 are skipped: 19 are for providers and policy packs, and [`tests/unsupported_test.go`](tests/unsupported_test.go) says why for the other five.
+
 The version of the `pulumi` package is in `sdk/pulumi/package.blood` and `internal/codegen/project.go`. To release one, change both and push the tag `sdk/v<version>`, which is what `pulumi install` fetches.

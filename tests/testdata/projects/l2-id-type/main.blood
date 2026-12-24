@@ -1,0 +1,46 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let source1 = pulumi_primitive.Resource.new("source1", .{
+        boolean: pulumi.boolean(false),
+        float: pulumi.number(1.0),
+        integer: pulumi.integer(2),
+        string: pulumi.text("1234"),
+        number_array: pulumi.list<f64>([pulumi.number(3.0)]),
+        boolean_map: pulumi.map<bool>([("source", pulumi.boolean(false))]),
+    }, .{})?
+    let source2 = pulumi_primitive.Resource.new("source2", .{
+        boolean: pulumi.boolean(false),
+        float: pulumi.number(1.0),
+        integer: pulumi.integer(2),
+        string: pulumi.text("true"),
+        number_array: pulumi.list<f64>([pulumi.number(3.0)]),
+        boolean_map: pulumi.map<bool>([("source", pulumi.boolean(false))]),
+    }, .{})?
+    let id_map: pulumi.Output<pulumi.Any> = pulumi.object([("source1Token", source1.id.any()), ("source2Token", source2.id.any())])
+    let sink1 = pulumi_primitive.Resource.new("sink1", .{
+        boolean: pulumi.boolean(false),
+        float: pulumi.to_number(id_map.get("source1Token")),
+        integer: pulumi.to_integer(id_map.get("source1Token")),
+        string: id_map.get("source1Token").cast(),
+        number_array: pulumi.list<f64>([pulumi.to_number(id_map.get("source1Token"))]),
+        boolean_map: pulumi.map<bool>([("sink", pulumi.boolean(false))]),
+    }, .{})?
+    let sink2 = pulumi_primitive.Resource.new("sink2", .{
+        boolean: pulumi.to_boolean(id_map.get("source2Token")),
+        float: pulumi.number(1.0),
+        integer: pulumi.integer(2),
+        string: pulumi.text("abc"),
+        number_array: pulumi.list<f64>([pulumi.number(3.0)]),
+        boolean_map: pulumi.map<bool>([("sink", pulumi.to_boolean(id_map.get("source2Token")))]),
+    }, .{})?
+    pulumi.export("ids", id_map)
+    pulumi.export("base64", pulumi.to_base64(sink2.id))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

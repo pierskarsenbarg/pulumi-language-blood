@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let with_option = pulumi_simple.Resource.new("withOption", .{ value: pulumi.boolean(false) }, .{ delete_before_replace: .Some(true), replace_on_changes: ["value"] })?
+    let without_option = pulumi_simple.Resource.new("withoutOption", .{ value: pulumi.boolean(false) }, .{ replace_on_changes: ["value"] })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

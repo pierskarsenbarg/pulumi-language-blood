@@ -1,0 +1,23 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let parent = pulumi_simple.Resource.new("parent", .{ value: pulumi.boolean(true) }, .{})?
+    let alias_urn = pulumi_simple.Resource.new("aliasURN", .{ value: pulumi.boolean(true) }, .{
+        parent: .Some(parent.res.clone()),
+        aliases: [.{ urn: "urn:pulumi:test::l2-resource-option-alias::simple:index:Resource::aliasURN" }],
+    })?
+    let alias_new_name = pulumi_simple.Resource.new("aliasNewName", .{ value: pulumi.boolean(true) }, .{ aliases: [.{ name: "aliasName" }] })?
+    let alias_no_parent = pulumi_simple.Resource.new("aliasNoParent", .{ value: pulumi.boolean(true) }, .{ parent: .Some(parent.res.clone()), aliases: [.{ no_parent: true }] })?
+    let alias_parent = pulumi_simple.Resource.new("aliasParent", .{ value: pulumi.boolean(true) }, .{
+        parent: .Some(parent.res.clone()),
+        aliases: [.{ parent_urn: alias_urn.res.urn.clone() }],
+    })?
+    let alias_type = pulumi_simple.Resource.new("aliasType", .{ value: pulumi.boolean(true) }, .{ aliases: [.{ r#type: "component:index:Custom" }] })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

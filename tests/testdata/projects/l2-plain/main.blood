@@ -1,0 +1,58 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_plain.Resource.new("res", .{
+        data: pulumi_plain.Data {
+            inner_data: pulumi_plain.InnerData {
+                boolean: pulumi.boolean(false),
+                float: pulumi.number(2.17),
+                integer: pulumi.integer(-12),
+                string: pulumi.text("Goodbye"),
+                bool_array: pulumi.list<bool>([pulumi.boolean(false), pulumi.boolean(true)]),
+                string_map: pulumi.map<str>([("two", pulumi.text("turtle doves")), ("three", pulumi.text("french hens"))]),
+            }.out(),
+            boolean: pulumi.boolean(true),
+            float: pulumi.number(4.5),
+            integer: pulumi.integer(1024),
+            string: pulumi.text("Hello"),
+            bool_array: pulumi.list<bool>([pulumi.boolean(true), pulumi.boolean(false)]),
+            string_map: pulumi.map<str>([("x", pulumi.text("100")), ("y", pulumi.text("200"))]),
+        }.out(),
+        data_list: .Some(pulumi.list<pulumi_plain.InnerData>([
+            pulumi_plain.InnerData {
+                boolean: pulumi.boolean(true),
+                float: pulumi.number(3.14),
+                integer: pulumi.integer(42),
+                string: pulumi.text("Plain"),
+                bool_array: pulumi.list<bool>([pulumi.boolean(true)]),
+                string_map: pulumi.map<str>([("one", pulumi.text("partridge"))]),
+            }.out(),
+        ])),
+    }, .{})?
+    let empty_list_res = pulumi_plain.Resource.new("emptyListRes", .{
+        data: pulumi_plain.Data {
+            inner_data: pulumi_plain.InnerData {
+                boolean: pulumi.boolean(false),
+                float: pulumi.number(0.0),
+                integer: pulumi.integer(0),
+                string: pulumi.text(""),
+                bool_array: pulumi.empty_list().cast(),
+                string_map: pulumi.empty_object().cast(),
+            }.out(),
+            boolean: pulumi.boolean(false),
+            float: pulumi.number(0.0),
+            integer: pulumi.integer(0),
+            string: pulumi.text(""),
+            bool_array: pulumi.empty_list().cast(),
+            string_map: pulumi.empty_object().cast(),
+        }.out(),
+        data_list: .Some(pulumi.empty_list().cast()),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

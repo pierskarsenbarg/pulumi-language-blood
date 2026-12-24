@@ -1,0 +1,46 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let ass = pulumi_asset_archive.AssetResource.new("ass", .{ value: pulumi.file_asset(pulumi.text("../test.txt")).cast() }, .{})?
+    let arc = pulumi_asset_archive.ArchiveResource.new("arc", .{ value: pulumi.file_archive(pulumi.text("../archive.tar")).cast() }, .{})?
+    let dir = pulumi_asset_archive.ArchiveResource.new("dir", .{ value: pulumi.file_archive(pulumi.text("../folder")).cast() }, .{})?
+    let assarc = pulumi_asset_archive.ArchiveResource.new("assarc", .{
+        value: pulumi.asset_archive(pulumi.object([
+            ("string", pulumi.string_asset(pulumi.text("file contents"))),
+            ("file", pulumi.file_asset(pulumi.text("../test.txt"))),
+            ("folder", pulumi.file_archive(pulumi.text("../folder"))),
+            ("archive", pulumi.file_archive(pulumi.text("../archive.tar"))),
+        ])).cast(),
+    }, .{})?
+    let remoteass = pulumi_asset_archive.AssetResource.new("remoteass", .{
+        value: pulumi.remote_asset(pulumi.text("https://raw.githubusercontent.com/pulumi/pulumi/7b0eb7fb10694da2f31c0d15edf671df843e0d4c/cmd/pulumi-test-language/tests/testdata/l2-resource-asset-archive/test.txt")).cast(),
+    }, .{})?
+    let remotearc = pulumi_asset_archive.ArchiveResource.new("remotearc", .{
+        value: pulumi.remote_archive(pulumi.text("https://raw.githubusercontent.com/pulumi/pulumi/7b0eb7fb10694da2f31c0d15edf671df843e0d4c/cmd/pulumi-test-language/tests/testdata/l2-resource-asset-archive/archive.tar")).cast(),
+    }, .{})?
+    pulumi.export("assetOutput", pulumi.file_asset(pulumi.text("../test.txt")))
+    pulumi.export("archiveOutput", pulumi.file_archive(pulumi.text("../archive.tar")))
+    pulumi.export("assetList", pulumi.array([
+        pulumi.file_asset(pulumi.text("../test.txt")),
+        pulumi.string_asset(pulumi.text("file contents")),
+    ]))
+    pulumi.export("archiveList", pulumi.array([
+        pulumi.file_archive(pulumi.text("../archive.tar")),
+        pulumi.file_archive(pulumi.text("../folder")),
+    ]))
+    pulumi.export("assetMap", pulumi.object([
+        ("file", pulumi.file_asset(pulumi.text("../test.txt"))),
+        ("string", pulumi.string_asset(pulumi.text("file contents"))),
+    ]))
+    pulumi.export("archiveMap", pulumi.object([
+        ("tar", pulumi.file_archive(pulumi.text("../archive.tar"))),
+        ("folder", pulumi.file_archive(pulumi.text("../folder"))),
+    ]))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

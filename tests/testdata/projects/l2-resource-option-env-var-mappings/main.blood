@@ -1,0 +1,12 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prov = pulumi_simple.Provider.new("prov", .{}, .{ env_var_mappings: [("MY_VAR", "PROVIDER_VAR"), ("OTHER_VAR", "TARGET_VAR")] })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

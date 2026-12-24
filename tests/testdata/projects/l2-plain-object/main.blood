@@ -1,0 +1,37 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_plainobject.Resource.new("res", .{
+        non_plain_data: .Some(pulumi_plainobject.Data {
+            optional: .Some(pulumi_plainobject.Inner { value: pulumi.text("non-plain optional") }.out()),
+            required: pulumi_plainobject.Inner { value: pulumi.text("non-plain required") }.out(),
+        }.out()),
+        optional_data: .Some(pulumi_plainobject.Data {
+            optional: .Some(pulumi_plainobject.Inner { value: pulumi.text("optional optional") }.out()),
+            required: pulumi_plainobject.Inner { value: pulumi.text("optional required") }.out(),
+        }.out()),
+        required_data: pulumi_plainobject.Data {
+            optional: .Some(pulumi_plainobject.Inner { value: pulumi.text("required optional") }.out()),
+            required: pulumi_plainobject.Inner { value: pulumi.text("required required") }.out(),
+        }.out(),
+        data_list: .Some(pulumi.list<pulumi_plainobject.Data>([
+            pulumi_plainobject.Data {
+                optional: .Some(pulumi_plainobject.Inner { value: pulumi.text("list optional") }.out()),
+                required: pulumi_plainobject.Inner { value: pulumi.text("list required") }.out(),
+            }.out(),
+        ])),
+        data_map: .Some(pulumi.map<pulumi_plainobject.Data>([
+            ("key", pulumi_plainobject.Data {
+                optional: .Some(pulumi_plainobject.Inner { value: pulumi.text("map optional") }.out()),
+                required: pulumi_plainobject.Inner { value: pulumi.text("map required") }.out(),
+            }.out()),
+        ])),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

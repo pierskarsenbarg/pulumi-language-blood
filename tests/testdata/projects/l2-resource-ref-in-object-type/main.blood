@@ -1,0 +1,23 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let widget = pulumi_objectref.referencing_first.Widget.new("widget", .{
+        settings: pulumi_objectref.referencing_first.WidgetSettings { name: pulumi.text("widget") }.out(),
+    }, .{})?
+    let gadget = pulumi_objectref.referencing_first.Gadget.new("gadget", .{
+        widget_ref: pulumi_objectref.referencing_first.WidgetRef { widget: widget.out() }.out(),
+    }, .{})?
+    let alpha = pulumi_objectref.referenced_first.Alpha.new("alpha", .{
+        settings: pulumi_objectref.referenced_first.AlphaSettings { name: pulumi.text("alpha") }.out(),
+    }, .{})?
+    let beta = pulumi_objectref.referenced_first.Beta.new("beta", .{
+        alpha_ref: pulumi_objectref.referenced_first.AlphaRef { alpha: alpha.out() }.out(),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

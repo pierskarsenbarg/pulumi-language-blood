@@ -1,7 +1,7 @@
 namespace app
 
 fn program() needs { pulumi.Engine } fails { pulumi.Error } {
-    let prov = pulumi_extbase.Extbase.new("prov", .{}, .{})?
+    let prov = pulumi_extbase.Provider.new("prov", .{}, .{})?
     let greeting = pulumi_myext.Greeting.new("greeting", .{}, .{ provider: .Some(prov.res.clone()) })?
     let base = pulumi_extbase.Base.new("base", .{}, .{ provider: .Some(prov.res.clone()) })?
     pulumi.export("parameterValue", greeting.parameter_value)
@@ -9,8 +9,8 @@ fn program() needs { pulumi.Engine } fails { pulumi.Error } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let settings = pulumi.settings()
-        provide { pulumi.Live(settings) } { pulumi.finish(try program()) }
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
     }
 }

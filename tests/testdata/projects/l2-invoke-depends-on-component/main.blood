@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let target = pulumi_component.ComponentCustomRefOutput.new("target", .{ value: pulumi.text("checked") }, .{})?
+    let data: pulumi.Output<pulumi_component.IdentityResult> = pulumi_component.identity(.{ input: pulumi.text("reachable") }, .{ depends_on: [target.out().any()] })?
+    pulumi.export("echoed", data.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

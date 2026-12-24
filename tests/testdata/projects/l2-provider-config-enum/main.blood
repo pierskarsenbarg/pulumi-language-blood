@@ -1,0 +1,13 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prov = pulumi_config_enum.Provider.new("prov", .{ a_string: pulumi.text("hello"), a_enum: pulumi.text("two") }, .{})?
+    let res = pulumi_config_enum.Resource.new("res", .{ the_string: prov.a_string.clone(), the_enum: prov.a_enum.clone() }, .{ provider: .Some(prov.res.clone()) })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,44 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let num_items: pulumi.Output<i64> = pulumi.config("numItems", "number")?.cast()
+    let item_list: pulumi.Output<Vec<str>> = pulumi.config("itemList", "object")?.cast()
+    let num_resource_range = num_items.clone()
+    let num_resource_list: Vec<pulumi.Output<pulumi.Any>> = []
+    for item in num_resource_range.each() {
+        let one = pulumi_nestedobject.Target.new("numResource-${pulumi.key_text(item.key)}", .{ name: pulumi.interpolate([pulumi.text("num-").any(), item.value.clone()]) }, .{})?
+        num_resource_list.push(one.out().any())
+    }
+    let num_resource: pulumi.Output<pulumi.Any> = pulumi.gather(num_resource_range, move num_resource_list)
+    let num_target = pulumi_nestedobject.Target.new("numTarget", .{
+        name: pulumi.interpolate([num_resource.at(0).get("name"), pulumi.text("+").any()]),
+    }, .{})?
+    let list_resource_range = item_list.clone()
+    let list_resource_list: Vec<pulumi.Output<pulumi.Any>> = []
+    for item2 in list_resource_range.each() {
+        let one = pulumi_nestedobject.Target.new("listResource-${pulumi.key_text(item2.key)}", .{
+            name: pulumi.interpolate([item2.key.clone(), pulumi.text(":").any(), item2.value.clone()]),
+        }, .{})?
+        list_resource_list.push(one.out().any())
+    }
+    let list_resource: pulumi.Output<pulumi.Any> = pulumi.gather(list_resource_range, move list_resource_list)
+    let list_target = pulumi_nestedobject.Target.new("listTarget", .{
+        name: pulumi.interpolate([list_resource.at(1).get("name"), pulumi.text("+").any()]),
+    }, .{})?
+    let list_dyn_target_range = item_list.clone()
+    let list_dyn_target_list: Vec<pulumi.Output<pulumi.Any>> = []
+    for item3 in list_dyn_target_range.each() {
+        let one = pulumi_nestedobject.Target.new("listDynTarget-${pulumi.key_text(item3.key)}", .{
+            name: pulumi.interpolate([list_resource.index(item3.key).get("name"), pulumi.text("!").any()]),
+        }, .{})?
+        list_dyn_target_list.push(one.out().any())
+    }
+    let list_dyn_target: pulumi.Output<pulumi.Any> = pulumi.gather(list_dyn_target_range, move list_dyn_target_list)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

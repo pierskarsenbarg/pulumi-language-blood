@@ -1,0 +1,32 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let config_grpc_provider = pulumi_config_grpc.Provider.new("config_grpc_provider", .{
+        string1: .Some(pulumi.text("")),
+        string2: .Some(pulumi.text("x")),
+        string3: .Some(pulumi.text("{}")),
+        int1: .Some(pulumi.integer(0)),
+        int2: .Some(pulumi.integer(42)),
+        num1: .Some(pulumi.number(0.0)),
+        num2: .Some(pulumi.number(42.42)),
+        bool1: .Some(pulumi.boolean(true)),
+        bool2: .Some(pulumi.boolean(false)),
+        list_string1: .Some(pulumi.empty_list().cast()),
+        list_string2: .Some(pulumi.list<str>([pulumi.text(""), pulumi.text("foo")])),
+        list_int1: .Some(pulumi.list<i64>([pulumi.integer(1), pulumi.integer(2)])),
+        map_string1: .Some(pulumi.empty_object().cast()),
+        map_string2: .Some(pulumi.map<str>([("key1", pulumi.text("value1")), ("key2", pulumi.text("value2"))])),
+        map_int1: .Some(pulumi.map<i64>([("key1", pulumi.integer(0)), ("key2", pulumi.integer(42))])),
+        obj_string1: .Some(pulumi_config_grpc.Tstring1 {}.out()),
+        obj_string2: .Some(pulumi_config_grpc.Tstring2 { x: .Some(pulumi.text("x-value")) }.out()),
+        obj_int1: .Some(pulumi_config_grpc.Tint1 { x: .Some(pulumi.integer(42)) }.out()),
+    }, .{})?
+    let config = pulumi_config_grpc.ConfigFetcher.new("config", .{}, .{ provider: .Some(config_grpc_provider.res.clone()) })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

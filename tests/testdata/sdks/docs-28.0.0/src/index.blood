@@ -12,17 +12,17 @@ pub fn package() -> pulumi.Package {
 
 /// Arguments for [[Provider]].
 pub struct ProviderArgs {
-    /// A configuration value for {{% ref #/provider %}}.
+    /// A configuration value for [[pulumi_docs.Provider]].
     some_config: Option<pulumi.Output<str>> = .None,
 }
 
-/// {{% ref #/provider %}} is the provider for docs, configured via {{% ref #/provider/properties/someConfig %}}.
+/// [[pulumi_docs.Provider]] is the provider for docs, configured via [[pulumi_docs.Provider]]'s `some_config`.
 pub struct Provider {
     /// For options that take a resource, such as `parent`.
     res: pulumi.Resource,
     id: pulumi.Output<str>,
     urn: pulumi.Output<str>,
-    /// A configuration value for {{% ref #/provider %}}.
+    /// A configuration value for [[pulumi_docs.Provider]].
     some_config: pulumi.Output<str>,
 }
 
@@ -55,25 +55,25 @@ pub fn Provider.new(name: str, move args: ProviderArgs, move options: pulumi.Res
 
 /// Arguments for [[Resource]].
 pub struct ResourceArgs {
-    /// External enum value from {{% ref /enum/v30.0.0/schema.json#/types/enum:index:StringEnum %}}.
+    /// External enum value from enum:index:StringEnum.
     external_enum: pulumi.Output<str>,
-    /// Will be used to set {{% ref #/resources/docs:index:Resource/inputProperties/in %}} and {{% ref #/resources/docs:index:Resource/properties/out %}}.
+    /// Will be used to set [[pulumi_docs.ResourceArgs]]'s `in_` and [[pulumi_docs.Resource]]'s `out`.
     in_: pulumi.Output<bool>,
 }
 
-/// {{% ref #/resources/docs:index:Resource %}} is a basic resource configured by {{% ref #/provider %}} using {{% ref #/provider/properties/someConfig %}}. See also the external {{% ref /enum/v30.0.0/schema.json#/provider %}}. Use {{% ref #/functions/docs:index:fun %}} to set {{% ref #/resources/docs:index:Resource/inputProperties/in %}} using {{% ref #/functions/docs:index:fun/outputs/properties/out %}}. Pass {{% ref #/functions/docs:index:multiWord/inputs/properties/in %}} to {{% ref #/functions/docs:index:multiWord %}} to read {{% ref #/functions/docs:index:multiWord/outputs/properties/out %}}.
+/// [[pulumi_docs.Resource]] is a basic resource configured by [[pulumi_docs.Provider]] using [[pulumi_docs.Provider]]'s `some_config`. See also the external pulumi:providers:enum. Use [[pulumi_docs.fun]] to set [[pulumi_docs.ResourceArgs]]'s `in_` using [[pulumi_docs.FunResult]]'s `out`. Pass [[pulumi_docs.MultiWordArgs]]'s `in_` to [[pulumi_docs.multi_word]] to read [[pulumi_docs.MultiWordResult]]'s `out`.
 pub struct Resource {
     /// For options that take a resource, such as `parent`.
     res: pulumi.Resource,
     id: pulumi.Output<str>,
     urn: pulumi.Output<str>,
-    /// {{% ref #/types/docs:index:ResourceData/properties/state %}} will have internal data about this resource.
+    /// [[pulumi_docs.ResourceData]]'s `state` will have internal data about this resource.
     data: pulumi.Output<pulumi_docs.ResourceData>,
-    /// The {{% ref /enum/v30.0.0/schema.json#/types/enum:index:StringEnum %}} value passed to {{% ref #/resources/docs:index:Resource/inputProperties/externalEnum %}}.
+    /// The enum:index:StringEnum value passed to [[pulumi_docs.ResourceArgs]]'s `external_enum`.
     external_enum: pulumi.Output<str>,
-    /// Will be set to the same as {{% ref #/resources/docs:index:Resource/inputProperties/in %}}.
+    /// Will be set to the same as [[pulumi_docs.ResourceArgs]]'s `in_`.
     in_: pulumi.Output<bool>,
-    /// Will be set to the opposite of {{% ref #/resources/docs:index:Resource/inputProperties/in %}}.
+    /// Will be set to the opposite of [[pulumi_docs.ResourceArgs]]'s `in_`.
     out: pulumi.Output<bool>,
 }
 
@@ -126,13 +126,13 @@ pub fn Resource.get(name: str, id: pulumi.Output<str>, move state: ResourceState
 
 /// Arguments for `fun`.
 pub struct FunArgs {
-    /// Will be used to set {{% ref #/functions/docs:index:fun/outputs/properties/out %}}.
+    /// Will be used to set [[pulumi_docs.FunResult]]'s `out`.
     in_: pulumi.Output<bool>,
 }
 
 /// What `fun` returns. Read it with [[FunResult.of]].
 pub struct FunResult {
-    /// Will be the opposite of {{% ref #/functions/docs:index:fun/inputs/properties/in %}} can be used to set {{% ref #/resources/docs:index:Resource/inputProperties/in %}}.
+    /// Will be the opposite of [[pulumi_docs.FunArgs]]'s `in_` can be used to set [[pulumi_docs.ResourceArgs]]'s `in_`.
     out: pulumi.Output<bool>,
 }
 
@@ -142,7 +142,7 @@ pub fn FunResult.of(o: pulumi.Output<FunResult>) -> FunResult {
     }
 }
 
-/// {{% ref #/functions/docs:index:fun %}} is a basic function for setting {{% ref #/resources/docs:index:Resource/inputProperties/in %}} on {{% ref #/resources/docs:index:Resource %}}.
+/// [[pulumi_docs.fun]] is a basic function for setting [[pulumi_docs.ResourceArgs]]'s `in_` on [[pulumi_docs.Resource]].
 pub fn fun(args: FunArgs, options: pulumi.InvokeOptions) -> pulumi.Output<FunResult>
     needs { pulumi.Engine } fails { pulumi.Error } {
     let es: Vec<pulumi.Entry> = []
@@ -152,13 +152,13 @@ pub fn fun(args: FunArgs, options: pulumi.InvokeOptions) -> pulumi.Output<FunRes
 
 /// Arguments for `multi_word`.
 pub struct MultiWordArgs {
-    /// Will be used to set {{% ref #/functions/docs:index:multiWord/outputs/properties/out %}}.
+    /// Will be used to set [[pulumi_docs.MultiWordResult]]'s `out`.
     in_: pulumi.Output<bool>,
 }
 
 /// What `multi_word` returns. Read it with [[MultiWordResult.of]].
 pub struct MultiWordResult {
-    /// Will be the opposite of {{% ref #/functions/docs:index:multiWord/inputs/properties/in %}}.
+    /// Will be the opposite of [[pulumi_docs.MultiWordArgs]]'s `in_`.
     out: pulumi.Output<bool>,
 }
 
@@ -168,7 +168,7 @@ pub fn MultiWordResult.of(o: pulumi.Output<MultiWordResult>) -> MultiWordResult 
     }
 }
 
-/// {{% ref #/functions/docs:index:multiWord %}} has a name with more than one word.
+/// [[pulumi_docs.multi_word]] has a name with more than one word.
 pub fn multi_word(args: MultiWordArgs, options: pulumi.InvokeOptions) -> pulumi.Output<MultiWordResult>
     needs { pulumi.Engine } fails { pulumi.Error } {
     let es: Vec<pulumi.Entry> = []
@@ -176,9 +176,9 @@ pub fn multi_word(args: MultiWordArgs, options: pulumi.InvokeOptions) -> pulumi.
     pulumi.invoke("docs:index:multiWord", es, pulumi_docs.package(), options)?.cast()
 }
 
-/// {{% ref #/types/docs:index:ResourceData %}} is a basic type used in {{% ref #/resources/docs:index:Resource %}}.
+/// [[pulumi_docs.ResourceData]] is a basic type used in [[pulumi_docs.Resource]].
 pub struct ResourceData {
-    /// A property of {{% ref #/types/docs:index:ResourceData %}}.
+    /// A property of [[pulumi_docs.ResourceData]].
     state: pulumi.Output<str>,
 }
 

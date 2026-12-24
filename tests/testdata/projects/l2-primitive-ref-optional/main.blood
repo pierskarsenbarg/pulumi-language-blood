@@ -1,0 +1,45 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let set_res = pulumi_optional_primitive_ref.Resource.new("setRes", .{
+        data: pulumi_optional_primitive_ref.Data {
+            boolean: .Some(pulumi.boolean(true)),
+            float: .Some(pulumi.number(3.14)),
+            integer: .Some(pulumi.integer(42)),
+            string: .Some(pulumi.text("hello")),
+            number_array: .Some(pulumi.list<f64>([pulumi.number(-1.0), pulumi.number(0.0), pulumi.number(1.0)])),
+            boolean_map: .Some(pulumi.map<bool>([("t", pulumi.boolean(true)), ("f", pulumi.boolean(false))])),
+        }.out(),
+        optional_data: .Some(pulumi_optional_primitive_ref.Data { string: .Some(pulumi.text("optional parent")) }.out()),
+    }, .{})?
+    let unset_res = pulumi_optional_primitive_ref.Resource.new("unsetRes", .{ data: pulumi_optional_primitive_ref.Data {}.out() }, .{})?
+    let from_nested_optional = pulumi_optional_primitive_ref.Resource.new("fromNestedOptional", .{
+        data: pulumi_optional_primitive_ref.Data { string: .Some(set_res.optional_data.get("string").cast()) }.out(),
+    }, .{})?
+    pulumi.export("setBoolean", set_res.data.get("boolean"))
+    pulumi.export("setFloat", set_res.data.get("float"))
+    pulumi.export("setInteger", set_res.data.get("integer"))
+    pulumi.export("setString", set_res.data.get("string"))
+    pulumi.export("setNumberArray", set_res.data.get("numberArray"))
+    pulumi.export("setBooleanMap", set_res.data.get("booleanMap"))
+    pulumi.export("unsetBoolean", pulumi.choose(pulumi.eq(unset_res.data.get("boolean"), pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetFloat", pulumi.choose(pulumi.eq(unset_res.data.get("float"), pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetInteger", pulumi.choose(pulumi.eq(unset_res.data.get("integer"), pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetString", pulumi.choose(pulumi.eq(unset_res.data.get("string"), pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetNumberArray", pulumi.choose(pulumi.eq(unset_res.data.get("numberArray"), pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetBooleanMap", pulumi.choose(pulumi.eq(unset_res.data.get("booleanMap"), pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("setOptionalData", pulumi.choose(pulumi.eq(set_res.optional_data, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("unsetOptionalData", pulumi.choose(pulumi.eq(unset_res.optional_data, pulumi.null()), pulumi.text("null"), pulumi.text("not null")))
+    pulumi.export("tupleOfOptional", pulumi.array([set_res.data.get("string"), unset_res.data.get("string")]))
+    let optional_lists: pulumi.Output<Vec<pulumi.Any>> = pulumi.array([set_res.data.get("numberArray"), unset_res.data.get("numberArray")])
+    let from_optional_lists = pulumi_optional_primitive_ref.Resource.new("fromOptionalLists", .{
+        data: pulumi_optional_primitive_ref.Data { number_array: .Some(optional_lists.at(0).cast()) }.out(),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

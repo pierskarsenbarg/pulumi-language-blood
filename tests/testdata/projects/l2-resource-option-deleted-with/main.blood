@@ -1,0 +1,14 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let target = pulumi_simple.Resource.new("target", .{ value: pulumi.boolean(true) }, .{})?
+    let deleted_with = pulumi_simple.Resource.new("deletedWith", .{ value: pulumi.boolean(true) }, .{ deleted_with: .Some(target.out().any()) })?
+    let not_deleted_with = pulumi_simple.Resource.new("notDeletedWith", .{ value: pulumi.boolean(true) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

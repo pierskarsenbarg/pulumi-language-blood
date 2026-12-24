@@ -1,0 +1,24 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a_string = pulumi_any_handled.Resource.new("aString", .{ value: pulumi.text("a string").any() }, .{})?
+    let a_boolean = pulumi_any_handled.Resource.new("aBoolean", .{ value: pulumi.boolean(true).any() }, .{})?
+    let a_number = pulumi_any_handled.Resource.new("aNumber", .{ value: pulumi.integer(42).any() }, .{})?
+    let a_list = pulumi_any_handled.Resource.new("aList", .{
+        value: pulumi.array([pulumi.integer(1).any(), pulumi.boolean(true).any(), pulumi.text("three").any()]).any(),
+    }, .{})?
+    let an_object = pulumi_any_handled.Resource.new("anObject", .{
+        value: pulumi.object([
+            ("key", pulumi.text("value").any()),
+            ("nested", pulumi.object([("count", pulumi.integer(1).any())])),
+        ]),
+    }, .{})?
+    let an_asset = pulumi_any_handled.Resource.new("anAsset", .{ value: pulumi.string_asset(pulumi.text("the asset contents")) }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

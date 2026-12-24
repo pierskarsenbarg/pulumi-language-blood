@@ -1,0 +1,19 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let explicit_provider = pulumi_simple_invoke.Provider.new("explicitProvider", .{}, .{})?
+    let data: pulumi.Output<pulumi_simple_invoke.MyInvokeResult> = pulumi_simple_invoke.my_invoke(.{ value: pulumi.text("hello") }, .{
+        provider: .Some(explicit_provider.res.clone()),
+        parent: .Some(explicit_provider.res.clone()),
+        version: "10.0.0",
+        plugin_download_url: "https://example.com/github/example",
+    })?
+    pulumi.export("hello", data.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,22 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let create_bool: pulumi.Output<bool> = pulumi.config("createBool", "bool")?.cast()
+    let bool_resource_range = create_bool.clone()
+    let bool_resource_list: Vec<pulumi.Output<pulumi.Any>> = []
+    for item in bool_resource_range.each() {
+        let one = pulumi_nestedobject.Target.new("boolResource", .{ name: pulumi.text("bool-resource") }, .{})?
+        bool_resource_list.push(one.out().any())
+    }
+    let bool_resource: pulumi.Output<pulumi.Any> = pulumi.gather(bool_resource_range, move bool_resource_list).at(0)
+    let bool_target = pulumi_nestedobject.Target.new("boolTarget", .{
+        name: pulumi.interpolate([bool_resource.get("name"), pulumi.text("+").any()]),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

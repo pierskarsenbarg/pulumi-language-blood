@@ -1,0 +1,40 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let prov = pulumi_quoted_names.Provider.new("prov", .{ re_gion_x: .Some(pulumi.text("east")) }, .{})?
+    let first = pulumi_quoted_names.my_module.v2.sub_3.ResourceV1XThing2.new("first res.v1/a", .{
+        plain: pulumi.text("plain"),
+        top: pulumi_quoted_names.my_module.v2.sub_3.InnerV1XThing2 { in_ner_x: pulumi.text("inner"), de_fault_x: .Some(pulumi.text("set")) }.out(),
+        a_b_c: pulumi.text("top"),
+        e_num_x: pulumi.text("o.ne/x"),
+    }, .{ provider: .Some(prov.res.clone()) })?
+    let second = pulumi_quoted_names.my_module.v2.sub_3.ResourceV1XThing2.new("second res.v1/b", .{
+        plain: first.plain.clone(),
+        top: pulumi_quoted_names.my_module.v2.sub_3.InnerV1XThing2 {
+            in_ner_x: first.top.get("@in.ner/x").cast(),
+            de_fault_x: .Some(pulumi.text("set")),
+        }.out(),
+        a_b_c: first.a_b_c.clone(),
+        e_num_x: first.e_num_x.clone(),
+    }, .{ ignore_changes: ["[\"a.b/c\"]", "[\"@top!\"][\"@in.ner/x\"]"] })?
+    let invoked: pulumi.Output<pulumi_quoted_names.my_module.v2.sub_3.InvokeV1XThing2Result> = pulumi_quoted_names.my_module.v2.sub_3.invoke_v1_x_thing_2(.{
+        plain: first.plain.clone(),
+        top: pulumi_quoted_names.my_module.v2.sub_3.InnerV1XThing2 {
+            in_ner_x: first.top.get("@in.ner/x").cast(),
+            de_fault_x: .Some(pulumi.text("set")),
+        }.out(),
+        a_b_c: first.a_b_c.clone(),
+        e_num_x: first.e_num_x.clone(),
+    }, .{})?
+    pulumi.export("invoked", invoked)
+    pulumi.export("invokedInner", invoked.get("@top!").get("@in.ner/x"))
+    pulumi.export("positional", pulumi_quoted_names.my_module.v2.sub_3.positional_v1_x_thing_2(.{ fir_st_x: first.plain.clone(), sec_ond_x: pulumi.text("second") }, .{})?.get("res.ult/x"))
+    pulumi.export("called", first.call(.{ in_put_x: pulumi.text("input") })?.get("out.put/x"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

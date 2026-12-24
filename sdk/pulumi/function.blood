@@ -49,11 +49,13 @@ pub fn invoke(token: str, inputs: Vec<Entry>, package: Package, options: InvokeO
     let reference = package_ref(package)?
     let plain: Value = if per_value { move args } else { args.strip() }
     let fields: Vec<pulumi.pb.Struct_FieldsEntry> = if plain is .Object(es) { entries_to_pb(es, per_value) } else { [] }
+    // The engine knows of resources this program can't see, such as those inside a remote component.
+    let dependsOn: Vec<str> = if Engine.has_feature("InvokeDependsOn")? { explicit.clone() } else { [] }
     let r = Engine.invoke(pulumi.rpc.ResourceInvokeRequest {
         tok: token.clone(), args: .Some(pulumi.pb.Struct { fields: move fields }), provider, packageRef: reference,
         version: if reference.is_empty() { or_text(options.version, package.version) } else { options.version.clone() },
         pluginDownloadURL: or_text(options.plugin_download_url, package.download_url), acceptResources: true,
-        accept_output_values: per_value,
+        accept_output_values: per_value, dependsOn: move dependsOn,
     })?
     if !r.failures.is_empty() { fail Error.Program { message: "invoke of $token failed: ${failures_text(r.failures)}" } }
     let es: Vec<Entry> = if r.r#return is .Some(s) { hydrate_entries(entries_from_pb(s))? } else { [] }

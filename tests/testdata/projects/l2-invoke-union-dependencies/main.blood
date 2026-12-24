@@ -1,0 +1,15 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let a = pulumi_simple_invoke.StringResource.new("a", .{ text: pulumi.text("hello") }, .{})?
+    let b = pulumi_simple.Resource.new("b", .{ value: pulumi.boolean(true) }, .{})?
+    let data: pulumi.Output<pulumi_simple_invoke.SecretInvokeResult> = pulumi_simple_invoke.secret_invoke(.{ value: a.text.clone(), secret_response: b.value.clone() }, .{})?
+    let d = pulumi_simple_invoke.StringResource.new("d", .{ text: data.get("response").cast() }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

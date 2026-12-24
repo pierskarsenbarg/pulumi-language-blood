@@ -1,0 +1,32 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let plain_bool: pulumi.Output<bool> = pulumi.config("plainBool", "bool")?.cast()
+    let plain_number: pulumi.Output<f64> = pulumi.config("plainNumber", "number")?.cast()
+    let plain_integer: pulumi.Output<i64> = pulumi.config("plainInteger", "number")?.cast()
+    let plain_string: pulumi.Output<str> = pulumi.config("plainString", "string")?.cast()
+    let plain_numeric_string: pulumi.Output<str> = pulumi.config("plainNumericString", "string")?.cast()
+    let secret_number: pulumi.Output<f64> = pulumi.config_secret("secretNumber", "number")?.cast()
+    let secret_integer: pulumi.Output<i64> = pulumi.config_secret("secretInteger", "number")?.cast()
+    let secret_string: pulumi.Output<str> = pulumi.config_secret("secretString", "string")?.cast()
+    let secret_numeric_string: pulumi.Output<str> = pulumi.config_secret("secretNumericString", "string")?.cast()
+    let plain_values = app.conversion_component.new("plainValues", .{
+        boolean: pulumi.to_boolean(plain_string),
+        float: plain_integer.cast(),
+        integer: pulumi.to_integer(plain_numeric_string),
+        string: pulumi.to_text(plain_number),
+    }, .{})?
+    let secret_values = app.conversion_component.new("secretValues", .{
+        boolean: pulumi.to_boolean(secret_string),
+        float: secret_integer.cast(),
+        integer: pulumi.to_integer(secret_numeric_string),
+        string: pulumi.to_text(secret_number),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

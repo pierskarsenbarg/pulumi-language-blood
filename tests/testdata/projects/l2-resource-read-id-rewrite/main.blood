@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_read_id_rewrite.Resource.get("res", pulumi.text("existing-id"), .{ lookup: .Some(pulumi.text("existing-key")) }, .{})?
+    let src = pulumi_simple.Resource.new("src", .{ value: pulumi.boolean(true) }, .{})?
+    let unknown_res = pulumi_read_id_rewrite.Resource.get("unknownRes", src.id.clone(), .{ lookup: .Some(pulumi.text("another-key")) }, .{})?
+    pulumi.export("resourceId", res.id)
+    pulumi.export("lookup", res.lookup)
+    pulumi.export("unknownResourceId", unknown_res.id)
+    pulumi.export("unknownLookup", unknown_res.lookup)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

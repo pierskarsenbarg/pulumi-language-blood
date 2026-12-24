@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let replacement_trigger = pulumi_simple.Resource.new("replacementTrigger", .{ value: pulumi.boolean(true) }, .{ replacement_trigger: .Some(pulumi.text("test").any()) })?
+    let unknown = pulumi_output.Resource.new("unknown", .{ value: pulumi.number(1.0) }, .{})?
+    let unknown_replacement_trigger = pulumi_simple.Resource.new("unknownReplacementTrigger", .{ value: pulumi.boolean(true) }, .{ replacement_trigger: .Some(pulumi.text("hellohello").any()) })?
+    let not_replacement_trigger = pulumi_simple.Resource.new("notReplacementTrigger", .{ value: pulumi.boolean(true) }, .{})?
+    let secret_replacement_trigger = pulumi_simple.Resource.new("secretReplacementTrigger", .{ value: pulumi.boolean(true) }, .{
+        replacement_trigger: .Some(pulumi.array([pulumi.integer(1).any(), pulumi.integer(2).any(), pulumi.integer(3).any()]).secret().any()),
+    })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

@@ -1,0 +1,32 @@
+namespace app.outer_component
+
+pub struct Args {
+    /// An input passed to the outer component
+    input: pulumi.Output<bool>,
+}
+
+pub struct OuterComponent {
+    res: pulumi.Resource,
+    output: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn OuterComponent.out(x: OuterComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("output", x.output.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> OuterComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "input", args.input)
+    let component = pulumi.component("components:index:OuterComponent", name, move inputs, move options)?
+    let input: pulumi.Output<bool> = args.input
+    let inner_component = app.inner_component.new("$name-innerComponent", .{ input: pulumi.not(input).cast() }, .{ parent: .Some(component.clone()) })?
+    let out_output: pulumi.Output<pulumi.Any> = inner_component.output.clone()
+    let out = OuterComponent {
+        output: out_output,
+        res: move component,
+    }
+    out.res.finish([("output", out.output.clone())])?
+    move out
+}

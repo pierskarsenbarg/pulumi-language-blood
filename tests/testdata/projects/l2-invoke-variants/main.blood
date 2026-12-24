@@ -1,0 +1,15 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let res = pulumi_simple_invoke.StringResource.new("res", .{ text: pulumi.text("hello") }, .{})?
+    pulumi.export("outputInput", pulumi_simple_invoke.my_invoke(.{ value: res.text.clone() }, .{})?.get("result"))
+    pulumi.export("nestedOutputInput", pulumi_simple_invoke.echo_map(.{ string_map: pulumi.map<str>([("text", res.text.clone())]) }, .{})?.get("stringMap").get("text"))
+    pulumi.export("unit", pulumi_simple_invoke.unit(.{})?.get("result"))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

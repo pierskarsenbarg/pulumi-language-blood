@@ -1,0 +1,5 @@
+{
+  "pulumi": "/ROOT/artifacts/pulumi-0.1.0",
+  "pulumi_nestedobject": "/ROOT/artifacts/pulumi_nestedobject-1.42.0",
+  "pulumi_simple": "/ROOT/artifacts/pulumi_simple-2.0.0"
+}

@@ -1,0 +1,23 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let plain_number_array: pulumi.Output<Vec<f64>> = pulumi.config("plainNumberArray", "object")?.cast()
+    let plain_boolean_map: pulumi.Output<Map<str, bool>> = pulumi.config("plainBooleanMap", "object")?.cast()
+    let secret_number_array: pulumi.Output<Vec<f64>> = pulumi.config_secret("secretNumberArray", "object")?.cast()
+    let secret_boolean_map: pulumi.Output<Map<str, bool>> = pulumi.config_secret("secretBooleanMap", "object")?.cast()
+    let plain = app.primitive_component.new("plain", .{
+        number_array: plain_number_array.clone(),
+        boolean_map: plain_boolean_map.clone(),
+    }, .{})?
+    let secret = app.primitive_component.new("secret", .{
+        number_array: secret_number_array.clone(),
+        boolean_map: secret_boolean_map.clone(),
+    }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

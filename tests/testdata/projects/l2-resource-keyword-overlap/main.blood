@@ -1,0 +1,26 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let class = pulumi_simple.Resource.new("class", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("class", class.out())
+    let export = pulumi_simple.Resource.new("export", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("export", export.out())
+    let mod = pulumi_simple.Resource.new("mod", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("mod", mod.out())
+    let import = pulumi_simple.Resource.new("import", .{ value: pulumi.boolean(true) }, .{})?
+    let object = pulumi_simple.Resource.new("object", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("object", object.out())
+    let self_ = pulumi_simple.Resource.new("self", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("self", self_.out())
+    let this = pulumi_simple.Resource.new("this", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("this", this.out())
+    let if_ = pulumi_simple.Resource.new("if", .{ value: pulumi.boolean(true) }, .{})?
+    pulumi.export("if", if_.out())
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}

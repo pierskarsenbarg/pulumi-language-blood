@@ -1,0 +1,38 @@
+namespace app.my_component
+
+pub struct Args {
+    boolean_map: pulumi.Output<Map<str, bool>>,
+}
+
+pub struct MyComponent {
+    res: pulumi.Resource,
+    boolean_map: pulumi.Output<pulumi.Any>,
+}
+
+/// A reference to pass as an argument.
+pub fn MyComponent.out(x: MyComponent) -> pulumi.Output<pulumi.Any> {
+    pulumi.reference(x.res, [("booleanMap", x.boolean_map.clone())])
+}
+
+pub fn new(name: str, move args: Args, move options: pulumi.ResourceOptions) -> MyComponent
+    needs { pulumi.Engine } fails { pulumi.Error } {
+    let inputs: Vec<pulumi.Entry> = []
+    pulumi.put(mut inputs, "booleanMap", args.boolean_map)
+    let component = pulumi.component("components:index:MyComponent", name, move inputs, move options)?
+    let boolean_map: pulumi.Output<Map<str, bool>> = args.boolean_map
+    let res = pulumi_primitive.Resource.new("$name-res", .{
+        boolean: pulumi.boolean(false),
+        float: pulumi.number(2.17),
+        integer: pulumi.integer(-12),
+        string: pulumi.text("adversarial"),
+        number_array: pulumi.list<f64>([pulumi.number(0.0), pulumi.number(1.0)]),
+        boolean_map: boolean_map.clone(),
+    }, .{ parent: .Some(component.clone()) })?
+    let out_boolean_map: pulumi.Output<pulumi.Any> = res.boolean_map.any()
+    let out = MyComponent {
+        boolean_map: out_boolean_map,
+        res: move component,
+    }
+    out.res.finish([("booleanMap", out.boolean_map.clone())])?
+    move out
+}

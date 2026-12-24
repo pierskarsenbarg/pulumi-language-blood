@@ -1,0 +1,18 @@
+namespace app
+
+fn program() needs { pulumi.Engine } fails { pulumi.Error } {
+    let receiver_ignore = pulumi_nestedobject.Receiver.new("receiverIgnore", .{
+        details: pulumi.list<pulumi_nestedobject.Detail>([pulumi_nestedobject.Detail { key: pulumi.text("a"), value: pulumi.text("b") }.out()]),
+    }, .{ ignore_changes: ["details[0].key"] })?
+    let map_ignore = pulumi_nestedobject.MapContainer.new("mapIgnore", .{ tags: pulumi.map<str>([("env", pulumi.text("prod"))]) }, .{
+        ignore_changes: ["tags[\"env\"]", "tags[\"with.dot\"]", "tags[\"with escaped \\\"\"]"],
+    })?
+    let no_ignore = pulumi_nestedobject.Target.new("noIgnore", .{ name: pulumi.text("nothing") }, .{})?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let settings = pulumi.settings()
+        provide { pulumi.Live(settings) } { pulumi.run({ => try program() }) }
+    }
+}
